@@ -1,0 +1,40 @@
+; VelocityCore for Windows 98. Installs a device that has no hardware behind it:
+; Add New Hardware, pick from a list, Have Disk.
+
+[Version]
+Signature="$CHICAGO$"
+Class=System
+ClassGUID={4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider=%Maker%
+DriverVer=@DATE@,@VERSION@
+
+[DestinationDirs]
+DefaultDestDir=11
+
+[SourceDisksNames]
+1=%Disk%,,
+
+[SourceDisksFiles]
+VELCORE.VXD=1
+
+[Manufacturer]
+%Maker%=Models
+
+[Models]
+%Device%=Install,ROOT\VELCORE
+
+[Install]
+CopyFiles=Files
+AddReg=Registry
+
+[Files]
+VELCORE.VXD
+
+[Registry]
+HKR,,DevLoader,,*CONFIGMG
+HKR,,DeviceDriver,,VELCORE.VXD
+
+[Strings]
+Maker="VelocityCore"
+Device="VelocityCore multi-core driver"
+Disk="VelocityCore installation disk"
