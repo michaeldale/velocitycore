@@ -16,6 +16,7 @@ Sources read for this plan:
   `docs/plans/hardware-tnl.md`
 - The Windows 98 DDK at `C:\98DDK`
 - APEMU, source only, not run: [review](../decisions/2026-12-17-apemu-review.md)
+- `C:\everything\KernelEx` at `31cdfc3` (GPL 2), source only, not run
 
 Statements marked **(check)** come from general knowledge, not from those sources or a test.
 
@@ -183,14 +184,15 @@ Rules for core threads:
 
 How both are run:
 
-- **Program code runs in ring 3**, with FS set to null and the KERNEL32 address range unmapped.
+- **Program code runs in ring 3**, with FS set to null and only the memory listed in 4.4 mapped.
   An accidental Windows call then faults at once and is reported. It cannot quietly run Windows
   code on two cores at the same time.
+- Unmapping KERNEL32 alone is not enough. USER32, GDI32 and other shared DLLs would stay callable,
+  and KernelEx sends some Windows calls to its own DLLs outside KERNEL32 (`core/resolver.cpp`).
 - **VxD code runs in ring 0** and comes through a separate queue that programs cannot write to.
 - Nothing switches between clients in the middle of a job, so no FPU or SSE state has to be saved.
 - The caller's x87 control word and MXCSR are passed along, so results match bit for bit.
-- Useful side effect: the driver can enable SSE on the workers even under Windows 95, which does
-  not enable it on core 0. AVX is possible the same way. Both are later options.
+- SSE and AVX can be enabled on the workers without changing core 0. See 4.7.
 
 ### 4.4 Memory
 
@@ -202,15 +204,21 @@ process switch, can move or page out memory at any time, and only flushes its ow
 | Allocated by `vcAlloc` | Always. Fixed, and at the same address in every process. Preferred. |
 | Program's own buffers, code and static data | After `vcRegister`, which locks the pages |
 | Video memory and other shared DLL memory | After `vcRegister` |
-| Anything else | Not allowed. A fault is likely and is reported. |
+| Anything else | Not allowed. It is not mapped, so using it faults and is reported. |
 
-- Each client process gets its own page directory copy, so several clients can have jobs running.
+- Each client process gets its own page directory for the workers, so several clients can have jobs
+  running. It starts empty. It holds only what that client allocated or registered, plus the driver's
+  own pages, which ring 3 cannot reach. It is not a copy of the Windows page directory.
+- `vcRegister` refuses the code of Windows system DLLs and of KernelEx's DLLs. How to recognise
+  them reliably is open. Do not use a fixed address: KernelEx expects KERNEL32 at `BFF70000` on 98
+  and `BFF60000` on Me (`vxd/vxdmain.cpp`).
 - Each worker reloads its page tables before a job, and global pages stay off on workers, so old
   translations cannot survive.
 - `vcUnregister` waits until that client's jobs have finished and its core threads have reached
   `vcThreadWait`. Glidulator got wrong pictures and then page faults from changing memory under a
   running worker. Adding memory while a core thread runs is safe; removing or moving it is not.
-- The client's job code must be registered too. The library does this for the calling module.
+- The client's job code must be registered too. The library does this for the calling module. A VxD
+  client registers its own code and data the same way.
 
 ### 4.5 Job queue
 
@@ -249,13 +257,49 @@ Policy setting:
 
 The API tells the client which kind each worker is, so a client can decline a slow one.
 
+### 4.7 SSE and AVX
+
+Velocity9x may use these later, as an option. The interface allows for them from version 1, because
+adding them afterwards would change the job structure.
+
+- **Why workers suit AVX:** Windows 9x does not save the AVX registers when it switches threads
+  **(check)**, so two programs using AVX on core 0 could corrupt each other. smp.vxd avoids this by
+  hooking every thread switch. Nothing switches threads in the middle of a job, so a worker does not
+  have the problem. VelocityCore never enables AVX on core 0.
+- **SSE on core 0** is used only if Windows has enabled it. Whether 98 SE keeps SSE state across thread
+  switches has not been checked on our machines. Windows 95 does not enable it.
+- **Declared needs:** a job or core thread states the features it needs, and may supply a plain version.
+  The driver uses only workers that have the features. Anything that runs on core 0, including core 0's
+  share of `vcParallelFor`, uses the plain version unless core 0 has them. If neither can run, the
+  result is `UNSUPPORTED`. It never runs code the core cannot execute.
+- **Finding out:** `vcGetInfo` gives the features enabled on each worker and on core 0. A client must
+  not use CPUID for this, because the operating-system bit describes the core that runs it.
+- **Clean state:** x87, SSE and AVX registers are reset before each job, so nothing passes from one
+  client to another. The caller's control words are then applied.
+- **Stacks** are aligned to 32 bytes on entry.
+- **Driver code** that can interrupt a job does not use these registers.
+
+Version 1 has the interface and SSE2. AVX and AVX2 stay off until tested on real hardware.
+
+For Velocity9x:
+
+- The software rasterizer uses only integers (`src/display32/d3d/d3d_raster.c`), so an SSE2 or AVX2
+  version can match the plain one byte for byte. Core 0 and a worker can then share a picture while
+  using different versions.
+- Floating-point work can round differently between x87 and SSE. Work shared between cores must use
+  the same arithmetic on each.
+- AVX alone does not widen integer work; that needs AVX2. From general knowledge **(check)**: the
+  i5-4570 has AVX2, the FX-6300 has AVX only, the Atom N280 has SSE2 only, and the Pentium III has
+  SSE only. Start with SSE2.
+- Writes to video memory may be the real limit. Measure that first.
+
 ## 5. Interface for developers
 
 ```c
 #include "velcore.h"                 /* plain C, no C runtime needed */
 
 VC_CLIENT *vc = vcOpen(VC_API_VERSION);   /* always works; may have 0 workers */
-vcGetInfo(vc, &info);                     /* workers, kind of each, reason if none */
+vcGetInfo(vc, &info);                     /* workers, kind and features of each, reason if none */
 
 void *buf = vcAlloc(vc, bytes);
 vcRegister(vc, vram, vram_bytes);
@@ -263,7 +307,11 @@ vcRegister(vc, vram, vram_bytes);
 VC_JOB job = { draw_band, &band, 0 };
 vcSubmit(vc, &job);                       /* no workers: runs here, now */
 draw_my_own_band();
-vcWait(vc, &job, timeout_ms);             /* DONE, FAULT, TIMEOUT or LOST */
+vcWait(vc, &job, timeout_ms);             /* DONE, FAULT, TIMEOUT, LOST or UNSUPPORTED */
+
+job.needs = VC_NEED_SSE2;                 /* optional; 0 means plain code */
+job.fn = draw_band_sse2;
+job.fn_plain = draw_band;                 /* used where SSE2 is missing, such as on core 0 */
 
 vcParallelFor(vc, fn, ctx, count);        /* the common split-and-join case */
 
@@ -360,7 +408,9 @@ Run Glidulator's `VXDLOAD.EXE` tests unchanged on a QEMU guest and a VMware gues
 processors. If QEMU does not work, use VMware and record why: a user reports smp.vxd finds no extra
 cores there. Write a read-only survey tool for MADT, MP table, CPUID, APIC state, MTRRs and MWAIT.
 Spike the INF with a VxD that does nothing. If the INF fails, try creating the device from the VxD
-through Configuration Manager, or loading it through INT 2Fh AX=1605h. APEMU does both.
+through Configuration Manager, or loading it through INT 2Fh AX=1605h. APEMU does both. A third
+fallback is a `StaticVxD` value under `HKLM\System\CurrentControlSet\Services\VxD`, as KernelEx uses.
+Check whether Safe Mode skips it.
 Optional second startup test: `APEMU.COM` with `GUS.MOD` from plain DOS, in a VM that can be rolled
 back. It prints the APIC IDs, the startup stage reached and the APIC error, which may explain a guest
 that finds no extra cores.
@@ -377,12 +427,17 @@ Both kinds of work, ring 3 and ring 0, memory registration, several clients, fau
 library, self-test.
 *Done when:* self-test matches core 0 bit for bit for an hour while another program forces paging;
 killing a client mid-job leaves Windows and other clients running; a bad pointer, an endless loop
-and a Windows call are each reported correctly.
+and a Windows call are each reported correctly. Test calls into KERNEL32, USER32 and GDI32, and repeat
+with KernelEx installed, because some testers use it. An SSE2 job gets clean registers and an aligned
+stack, runs its plain version when no worker is free and core 0 lacks SSE2, and reports `UNSUPPORTED`
+when it has no plain version.
 
 **Gate: real hardware, needs Michael's OK.**
 Repeat Phases 1 and 2 on the i5-4570, FX-6300, netbook and Pentium III. Check that sleeping workers
 do not slow core 0. Measure the cost of handing over work, as a job and to a core thread, on each
 machine. VM timings cannot answer this. Choose the method for Phase 4 from the result.
+Check on 98 SE whether SSE state on core 0 survives thread switches. Test AVX on workers on the
+i5-4570 and FX-6300, with core 0 left unchanged.
 
 **Phase 3: install and manage.**
 INF, `SETUP.EXE`, `VCPANEL.EXE`, report file, upgrade and downgrade tests, on 98 SE. Me and 95 follow
@@ -412,6 +467,7 @@ SDK with two samples, documentation, public repository, then offer adapters to o
 | 5 | Machines that may be crashed | VMs only for now |
 | 6 | Contact the other authors? | Not decided. Review after Phase 0. |
 | 7 | Name | VelocityCore or similar. Not final. A quick web search found no driver with that name. |
+| 8 | SSE and AVX | Wanted in Velocity9x later, as an option. Allow for it in the interface from version 1, see 4.7. |
 
 ## 12. Related
 
