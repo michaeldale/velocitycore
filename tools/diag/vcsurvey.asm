@@ -21,6 +21,7 @@ CODE_REGISTERS      equ 2
 HAVE_APIC           equ 1
 HAVE_MTRR           equ 2
 HAVE_PAT            equ 4
+HAVE_APIC_REGISTERS equ 8
 
 VxD_LOCKED_DATA_SEG
 ; Keep in step with struct vcsurvey_registers in velocitycore\phase0.h.
@@ -34,6 +35,11 @@ s_pat               dd 2 dup (0)
 s_mtrr_cap          dd 2 dup (0)
 s_mtrr_default      dd 2 dup (0)
 s_mtrr              dd 32 dup (0)
+s_apic_id           dd 0
+s_apic_version      dd 0
+s_apic_spurious     dd 0
+s_apic_lint0        dd 0
+s_apic_lint1        dd 0
 survey_registers_end label dword
 VxD_LOCKED_DATA_ENDS
 
@@ -64,13 +70,34 @@ BeginProc Survey_Read_Registers
     shr     eax, 8
     and     eax, 15
     cmp     eax, 6
-    jb      short Survey_No_Apic
+    jb      Survey_No_Apic
 Survey_Apic:
     mov     ecx, 1Bh
     rdmsr
     mov     [s_apic], eax
     mov     [s_apic+4], edx
     or      [s_have], HAVE_APIC
+    ; Its registers are in memory only while it is on (bit 11) and not in
+    ; x2APIC mode (bit 10). Each must be read as one aligned dword.
+    mov     ecx, eax
+    and     ecx, 0C00h
+    cmp     ecx, 800h
+    jne     short Survey_No_Apic
+    and     eax, 0FFFFF000h
+    VMMCall _MapPhysToLinear, <eax, 1000h, 0>
+    cmp     eax, -1
+    je      short Survey_No_Apic
+    mov     ecx, [eax+20h]
+    mov     [s_apic_id], ecx
+    mov     ecx, [eax+30h]
+    mov     [s_apic_version], ecx
+    mov     ecx, [eax+0F0h]
+    mov     [s_apic_spurious], ecx
+    mov     ecx, [eax+350h]
+    mov     [s_apic_lint0], ecx
+    mov     ecx, [eax+360h]
+    mov     [s_apic_lint1], ecx
+    or      [s_have], HAVE_APIC_REGISTERS
 Survey_No_Apic:
     test    edi, 10000h             ; bit 16: PAT
     jz      short Survey_No_Pat

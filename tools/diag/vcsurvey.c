@@ -124,7 +124,16 @@ static vc_u32 survey_cpuid(void)
         say("MWAIT: smallest line %lu, largest %lu, extensions %lX, states %08lX\n",
             r[0] & 0xFFFF, r[1] & 0xFFFF, r[2], r[3]);
     }
-    say("SSE2: %s\n", (c.leaf1[3] & 0x4000000ul) ? "yes" : "no");
+    memset(r, 0, sizeof r);
+    if (c.max_leaf >= 7) {
+        run_cpuid(7, 0, r);
+    }
+    say("Processor has: SSE %s, SSE2 %s, AVX %s, AVX2 %s, FMA %s, XSAVE %s\n",
+        (c.leaf1[3] & 0x2000000ul) ? "yes" : "no",
+        (c.leaf1[3] & 0x4000000ul) ? "yes" : "no",
+        (c.leaf1[2] & 0x10000000ul) ? "yes" : "no", (r[1] & 0x20) ? "yes" : "no",
+        (c.leaf1[2] & 0x1000) ? "yes" : "no",
+        (c.leaf1[2] & 0x4000000ul) ? "yes" : "no");
     return bits;
 }
 
@@ -141,6 +150,9 @@ static void survey_registers(void)
         return;
     }
     say("CR0 %08lX  CR3 %08lX  CR4 %08lX\n", r.cr0, r.cr3, r.cr4);
+    say("Windows has enabled: SSE %s, SSE exceptions %s, XSAVE %s\n",
+        (r.cr4 & 0x200) ? "yes" : "no", (r.cr4 & 0x400) ? "yes" : "no",
+        (r.cr4 & 0x40000ul) ? "yes" : "no");
     if (r.have & VCSURVEY_HAVE_APIC) {
         say("MSR 1B: %08lX%08lX: local APIC %s, %s, %sboot processor\n",
             r.apic_base[1], r.apic_base[0],
@@ -149,6 +161,10 @@ static void survey_registers(void)
             (r.apic_base[0] & 0x100) ? "" : "NOT the ");
     } else {
         say("MSR 1B: not present\n");
+    }
+    if (r.have & VCSURVEY_HAVE_APIC_REGISTERS) {
+        say("APIC: ID %08lX version %08lX spurious %08lX LINT0 %08lX LINT1 %08lX\n",
+            r.apic_id, r.apic_version, r.apic_spurious, r.apic_lint0, r.apic_lint1);
     }
     if (r.have & VCSURVEY_HAVE_PAT) {
         say("PAT: %08lX%08lX\n", r.pat[1], r.pat[0]);
@@ -229,6 +245,13 @@ static void survey_tables(void)
         found = vc_find_rsdp(low_memory + ebda, 0x400);
         if (found != VC_NOT_FOUND) {
             at = ebda + found;
+        }
+    }
+    if (at == VC_NOT_FOUND) {
+        /* The EBDA word can point elsewhere once DOS has moved the EBDA. */
+        found = vc_find_rsdp(low_memory + 0x9FC00ul, 0x400);
+        if (found != VC_NOT_FOUND) {
+            at = 0x9FC00ul + found;
         }
     }
     if (at == VC_NOT_FOUND) {

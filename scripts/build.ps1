@@ -12,6 +12,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 if (-not $Output) { $Output = Join-Path $repoRoot "build\package" }
 $work = Join-Path $repoRoot "build\work"
 New-Item -ItemType Directory -Force -Path $Output, $work | Out-Null
+$Output = (Resolve-Path -LiteralPath $Output).Path # the tools run in another folder
 
 $watcom = $env:WATCOM
 if (-not $watcom) { $watcom = "C:\WATCOM" }
@@ -41,6 +42,64 @@ function Invoke-Tool([string]$Name, [string]$Path, [string[]]$Arguments) {
         $text | Out-Host
         throw "$Name failed with exit code $LASTEXITCODE"
     }
+}
+
+# Code for the other cores is assembled to plain bytes and carried in the driver.
+function Convert-Blob([string]$Name) {
+    $object = Join-Path $work "$Name.obj"
+    $binary = Join-Path $work "$Name.bin"
+    Invoke-Tool "Assembling $Name" "$watcom\binnt64\wasm.exe" @("-zq", "-wx", "-fo=$object", (Join-Path $repoRoot "src\worker\$Name.asm"))
+    Set-Content -LiteralPath (Join-Path $work "$Name.lnk") -Encoding Ascii -Value @(
+        "format raw bin", "name $Name.bin", "file $Name.obj", "disable 1014,1023", "option quiet")
+    Invoke-Tool "Linking $Name" "$watcom\binnt64\wlink.exe" @("@$Name.lnk")
+    $bytes = [IO.File]::ReadAllBytes($binary)
+    if ($bytes.Length -gt 4096) { throw "$Name is larger than its page" }
+    "static const vc_u8 ${Name}_code[$($bytes.Length)] = {"
+    for ($i = 0; $i -lt $bytes.Length; $i += 16) {
+        "    " + (($bytes[$i..([Math]::Min($i + 15, $bytes.Length - 1))] | ForEach-Object { "$_," }) -join " ")
+    }
+    "};"
+}
+
+# C code for the driver: no C runtime and no stack checks.
+function Build-DriverC([string]$Source) {
+    $object = Join-Path $work ("drv_" + [IO.Path]::GetFileNameWithoutExtension($Source) + ".obj")
+    Invoke-Tool "Compiling $Source" "$watcom\binnt64\wcc386.exe" @(
+        "-zq", "-wx", "-we", "-s", "-zl", "-zls", "-5s", "-oxs", "-fpi87",
+        "-fi=$(Join-Path $repoRoot 'src\vxd\locked.h')",
+        "-i=$(Join-Path $repoRoot 'include')", "-i=$work", "-fo=$object", (Join-Path $repoRoot $Source)) | Out-Null
+    $object
+}
+
+# The driver itself. Open Watcom writes only OMF objects and the DDK's linker
+# reads only COFF, so this one is linked by Open Watcom.
+function Build-Driver([string]$Name, [string]$Source, [string[]]$Objects) {
+    $object = Join-Path $work "$Name.obj"
+    Invoke-Tool "Assembling $Name" $assembler @(
+        "-nologo", "-omf", "-DIS_32", "-W2", "-c", "-Cx", "-DMASM6", "-Sg",
+        "-I$ddkInclude", "-I$work", "-Fo$object", (Join-Path $repoRoot $Source)
+    )
+    $lines = @("format windows vxd dynamic", "name '$(Join-Path $Output "$Name.VXD")'",
+        "option quiet", "option map='$(Join-Path $work "$Name.map")'", "option nodefaultlibs",
+        "option description 'VelocityCore $Version $buildId'", "export ${Name}_DDB",
+        "segment type code preload nondiscardable", "segment type data preload nondiscardable")
+    $lines += @($object) + $Objects | ForEach-Object { "file '$_'" }
+    Set-Content -LiteralPath (Join-Path $work "$Name.lnk") -Encoding Ascii -Value $lines
+    Invoke-Tool "Linking $Name" "$watcom\binnt64\wlink.exe" @("@$Name.lnk")
+
+    # Windows 98 SE does not load a VxD with an object that is not executable
+    # (CreateFile error 2), and Open Watcom leaves that flag off data.
+    $file = Join-Path $Output "$Name.VXD"
+    $bytes = [IO.File]::ReadAllBytes($file)
+    $header = [BitConverter]::ToInt32($bytes, 0x3C)
+    $table = $header + [BitConverter]::ToInt32($bytes, $header + 0x40)
+    $count = [BitConverter]::ToInt32($bytes, $header + 0x44)
+    for ($i = 0; $i -lt $count; $i++) {
+        $flags = $table + $i * 24 + 8
+        if (($bytes[$flags] -band 0x43) -lt 0x41) { throw "$Name has an object that is not readable and preloaded" }
+        $bytes[$flags] = $bytes[$flags] -bor 4
+    }
+    [IO.File]::WriteAllBytes($file, $bytes)
 }
 
 function Build-Vxd([string]$Name, [string]$Source) {
@@ -76,18 +135,24 @@ function Build-Program([string]$Name, [string]$System, [string]$Folder, [string[
 Build-Program "test_topology" "nt" $work @("tests\host\test_topology.c", "src\common\topology.c")
 & (Join-Path $work "test_topology.EXE")
 if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
+Build-Program "test_select" "nt" $work @("tests\host\test_select.c", "src\common\select.c", "src\common\topology.c")
+& (Join-Path $work "test_select.EXE")
+if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
 
 Set-Content -LiteralPath (Join-Path $work "VCBUILD.INC") -Encoding Ascii -Value @(
     "velcore_build_text db `"VelocityCore $Version $buildId`", 0"
     "    align 4"
     "VELCORE_VERSION equ $(($number.Major -shl 16) + ($number.Minor -shl 8) + $number.Build)"
 )
-Build-Vxd "VELCORE" "src\vxd\velcore.asm"
+Set-Content -LiteralPath (Join-Path $work "blobs.h") -Encoding Ascii -Value (@(Convert-Blob "start16") + @(Convert-Blob "worker32"))
+$driverObjects = "src\vxd\cores.c", "src\common\select.c", "src\common\topology.c" | ForEach-Object { Build-DriverC $_ }
+Build-Driver "VELCORE" "src\vxd\velcore.asm" $driverObjects
 Build-Vxd "VCSURVEY" "tools\diag\vcsurvey.asm"
 # nt_win: no console window, which some display drivers handle badly. VCSTAT
 # prints, so it is a console program.
 Build-Program "VCSURVEY" "nt_win" $Output @("tools\diag\vcsurvey.c", "src\common\topology.c")
 Build-Program "VCSTAT" "nt" $Output @("tools\diag\vcstat.c")
+Build-Program "VCCORES" "nt" $Output @("tools\diag\vccores.c")
 Build-Program "VCSETUP" "nt_win" $Output @("tools\setup\vcsetup.c")
 
 $inf = Get-Content -Raw -LiteralPath (Join-Path $repoRoot "packaging\VELCORE.INF")

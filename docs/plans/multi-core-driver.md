@@ -1,6 +1,7 @@
 # A driver that lets Windows 9x use spare CPU cores
 
-Status: open. Design only, 2026-12-17. Nothing has been built or measured by us yet.
+Status: in progress. Phases 0 and 1 passed in VMs on 2026-12-17. Our driver starts and stops cores, but
+runs no jobs yet.
 
 Progress is tracked in the [roadmap](../../PLAN.md).
 
@@ -118,7 +119,10 @@ Not in version 1:
 
 ### 4.1 Finding and starting cores
 
-1. Read the ACPI MADT for the list of enabled cores. Fall back to the MP table, then to "none".
+1. Read the ACPI MADT for the list of enabled cores, then the MP table. The MP table can leave cores
+   out: QEMU lists one per package ([measured](../decisions/2026-12-17-phase0-cores-in-vms.md)). If
+   neither lists more than one but CPUID says the package holds more, try the remaining APIC IDs up to
+   that count, one at a time.
 2. Work out cores and hyperthreads from CPUID (leaf 0Bh, then 4, then 1), including Glidulator's
    rule for boards where the BIOS "CPUID Limit" option hides leaves 4 and 0Bh.
 3. Start each core individually with INIT and two startup IPIs. Do not broadcast.
@@ -293,6 +297,23 @@ For Velocity9x:
   SSE only. Start with SSE2.
 - Writes to video memory may be the real limit. Measure that first.
 
+### 4.8 Network drivers
+
+A network card driver or a new TCP stack may use VelocityCore later (Michael, 17 Dec 2026). The card's
+interrupts and all Windows calls stay on core 0. A worker could do encryption, checksums and perhaps
+the TCP processing. That needs three things, which other drivers can use too:
+
+1. **Completion notice for VxDs.** A driver cannot sit and wait for a job. It gives a callback, which
+   VelocityCore runs on core 0 as a VMM event. How a worker gets core 0's attention is open: Windows
+   leaves the local APIC off on some machines, so an interrupt from the worker may not be possible,
+   and the other choice is for core 0 to check on a timer. Phase 2 decides and measures the delay.
+2. **Buffers a card can use.** `vcAlloc` gets an option for memory that is physically contiguous, and
+   returns its physical address.
+3. **Buffer pools.** A driver registers a pool once and reuses it. Registering memory for each packet
+   would cost too much.
+
+The code is written from the ground up. No Linux code is copied.
+
 ## 5. Interface for developers
 
 ```c
@@ -344,10 +365,16 @@ vcClose(vc);
   at the next restart. `SETUP.EXE` never replaces a newer version with an older one, because
   several projects may ship it.
 - Because it is loaded by Device Manager and not from `SYSTEM.INI`, Disable and Safe Mode give a
-  way out if it misbehaves **(check that Safe Mode skips it)**.
+  way out if it misbehaves. Both were seen to work on 98 SE in VMware
+  ([record](../decisions/2026-12-17-phase0-install.md)).
 - `VCPANEL.EXE`: shows cores, hyperthreads, worker state, per-worker load, clients, fault counts
   and the reason when there are no workers. Settings: maximum workers, hyperthreading policy, off.
   It has a Test button and Save Report for remote testers.
+- A tray icon (Michael, 17 Dec 2026), as part of `VCPANEL.EXE`: cores found, features in use and the
+  load of each core, in the style of a Linux CPU monitor. It must cost almost nothing: plain Win32,
+  about one update a second, and only an icon redraw while its window is closed. Workers count their
+  busy and idle time in shared memory, so reading it takes no call to the driver. Core 0's load comes
+  from Windows' own performance counters.
 - No message boxes during boot.
 
 ## 7. First users
@@ -414,6 +441,7 @@ Check whether Safe Mode skips it.
 Optional second startup test: `APEMU.COM` with `GUS.MOD` from plain DOS, in a VM that can be rolled
 back. It prints the APIC IDs, the startup stage reached and the APIC error, which may explain a guest
 that finds no extra cores.
+*Passed, 17 Dec 2026:* see section 12. APEMU was not run.
 *Go on if:* extra cores start and run a job in at least one VM, and the empty device installs,
 updates, disables and removes. Then review contact with the two authors.
 
@@ -421,6 +449,7 @@ updates, disables and removes. Then review contact with the two authors.
 Core discovery, start with timeouts, MWAIT and HLT sleep, parking, settings copy. VMs often hide
 MWAIT, so the HLT path gets tested first.
 *Done when:* 1,000 start and stop cycles, clean restart, shutdown and MS-DOS mode.
+*Passed, 17 Dec 2026:* [record](../decisions/2026-12-17-phase1-start-sleep-stop.md). Suspend and resume are not handled yet.
 
 **Phase 2: jobs and core threads (VMs).**
 Both kinds of work, ring 3 and ring 0, memory registration, several clients, faults, timeouts,
@@ -430,7 +459,8 @@ killing a client mid-job leaves Windows and other clients running; a bad pointer
 and a Windows call are each reported correctly. Test calls into KERNEL32, USER32 and GDI32, and repeat
 with KernelEx installed, because some testers use it. An SSE2 job gets clean registers and an aligned
 stack, runs its plain version when no worker is free and core 0 lacks SSE2, and reports `UNSUPPORTED`
-when it has no plain version.
+when it has no plain version. A test VxD gets its completion callback on core 0, and uses a buffer from a
+registered pool with a known physical address (4.8).
 
 **Gate: real hardware, needs Michael's OK.**
 Repeat Phases 1 and 2 on the i5-4570, FX-6300, netbook and Pentium III. Check that sleeping workers
@@ -468,9 +498,13 @@ SDK with two samples, documentation, public repository, then offer adapters to o
 | 6 | Contact the other authors? | Not decided. Review after Phase 0. |
 | 7 | Name | VelocityCore or similar. Not final. A quick web search found no driver with that name. |
 | 8 | SSE and AVX | Wanted in Velocity9x later, as an option. Allow for it in the interface from version 1, see 4.7. |
+| 9 | Network driver or TCP stack | Possible later. Allow for it in the interface, see 4.8. Do not copy Linux code. |
 
 ## 12. Related
 
+- Phase 1 results: [start, sleep, stop](../decisions/2026-12-17-phase1-start-sleep-stop.md)
+- Phase 0 results: [cores in VMs](../decisions/2026-12-17-phase0-cores-in-vms.md) and
+  [install](../decisions/2026-12-17-phase0-install.md)
 - If this goes ahead, Velocity9x's `software-d3d-smp-workers.md` needs updating: it assumes smp.vxd
   and says no target has a second CPU. Not changed yet.
 - Intel SDM volume 3: APIC, multiple-processor initialisation and memory type chapters

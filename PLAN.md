@@ -1,6 +1,6 @@
 # VelocityCore roadmap
 
-Status: open. Phase 0 has not started.
+Status: in progress. Phases 0 and 1 passed in VMs on 2026-12-17.
 
 The design, risks and full exit tests are in
 [docs/plans/multi-core-driver.md](docs/plans/multi-core-driver.md). This page
@@ -8,8 +8,8 @@ tracks progress only.
 
 | Phase | Goal | Where | State |
 |---|---|---|---|
-| 0 | Start extra cores with existing code; install an empty driver as a device | VMs | Not started |
-| 1 | Start, sleep and stop cores | VMs | Not started |
+| 0 | Start extra cores with existing code; install an empty driver as a device | VMs | Done 2026-12-17: [cores](docs/decisions/2026-12-17-phase0-cores-in-vms.md), [install](docs/decisions/2026-12-17-phase0-install.md) |
+| 1 | Start, sleep and stop cores | VMs | Done 2026-12-17: [record](docs/decisions/2026-12-17-phase1-start-sleep-stop.md). Suspend is not handled yet. |
 | 2 | Jobs, core threads, memory, faults, library, self-test | VMs | Not started |
 | Gate | Repeat 1 and 2 on real machines and measure the cost of handing over work | Real machines, needs Michael's OK | Not started |
 | 3 | Installer, control panel, tester report | 98 SE | Not started |
@@ -20,5 +20,5 @@ tracks progress only.
 ## Still to decide
 
 - Licence, before the first public release
-- Whether to contact the smp.vxd and Glidulator authors, reviewed after Phase 0
+- Whether to contact the smp.vxd and Glidulator authors, due for review now that Phase 0 is done
 - Final name

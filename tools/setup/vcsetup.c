@@ -1,6 +1,6 @@
 /*
  * VCSETUP.EXE: installs or removes the VelocityCore device without the wizard.
- *   VCSETUP /install   uses VELCORE.INF beside the program
+ *   VCSETUP /install   uses VELCORE.VXD beside the program
  *   VCSETUP /remove
  *   VCSETUP /list      shows the installed VelocityCore devices
  * Never shows a window of its own. Writes VCSETUP.LOG beside the program.
@@ -15,43 +15,32 @@
 #include <string.h>
 
 #define HARDWARE_ID "ROOT\\VELCORE"
+#define DEVICE_NAME "VelocityCore multi-core driver"
+#define CLASS_KEY "System\\CurrentControlSet\\Services\\Class\\System"
+#define DEVICE_KEY "Enum\\ROOT\\SYSTEM"
 
 static const GUID system_class = {
     0x4d36e97dL, 0xe325, 0x11ce, { 0xbf, 0xc1, 0x08, 0x00, 0x2b, 0xe1, 0x03, 0x18 }
 };
 
-typedef HDEVINFO (WINAPI *create_list_fn)(const GUID *, HWND);
+typedef DWORD (WINAPI *locate_fn)(DWORD *, char *, DWORD);
+typedef DWORD (WINAPI *reenumerate_fn)(DWORD, DWORD);
 typedef HDEVINFO (WINAPI *get_class_fn)(const GUID *, PCSTR, HWND, DWORD);
-typedef BOOL (WINAPI *create_device_fn)(HDEVINFO, PCSTR, const GUID *, PCSTR, HWND,
-                                        DWORD, PSP_DEVINFO_DATA);
 typedef BOOL (WINAPI *enum_device_fn)(HDEVINFO, DWORD, PSP_DEVINFO_DATA);
-typedef BOOL (WINAPI *set_property_fn)(HDEVINFO, PSP_DEVINFO_DATA, DWORD,
-                                       const BYTE *, DWORD);
 typedef BOOL (WINAPI *get_property_fn)(HDEVINFO, PSP_DEVINFO_DATA, DWORD, PDWORD,
                                        PBYTE, DWORD, PDWORD);
 typedef BOOL (WINAPI *call_class_fn)(UINT, HDEVINFO, PSP_DEVINFO_DATA);
 typedef BOOL (WINAPI *get_params_fn)(HDEVINFO, PSP_DEVINFO_DATA,
                                      PSP_DEVINSTALL_PARAMS_A);
-typedef BOOL (WINAPI *build_drivers_fn)(HDEVINFO, PSP_DEVINFO_DATA, DWORD);
-typedef BOOL (WINAPI *enum_driver_fn)(HDEVINFO, PSP_DEVINFO_DATA, DWORD, DWORD,
-                                      PSP_DRVINFO_DATA_A);
-typedef BOOL (WINAPI *set_driver_fn)(HDEVINFO, PSP_DEVINFO_DATA, PSP_DRVINFO_DATA_A);
 typedef BOOL (WINAPI *set_class_params_fn)(HDEVINFO, PSP_DEVINFO_DATA,
                                            PSP_CLASSINSTALL_HEADER, DWORD);
 typedef BOOL (WINAPI *destroy_list_fn)(HDEVINFO);
 
-static create_list_fn create_list;
 static get_class_fn get_class;
-static create_device_fn create_device;
 static enum_device_fn enum_device;
-static set_property_fn set_property;
 static get_property_fn get_property;
 static call_class_fn call_class;
 static get_params_fn get_params;
-static get_params_fn set_params;
-static build_drivers_fn build_drivers;
-static enum_driver_fn enum_driver;
-static set_driver_fn set_driver;
 static set_class_params_fn set_class_params;
 static destroy_list_fn destroy_list;
 
@@ -94,18 +83,11 @@ static BOOL load_setupapi(void)
         say("SETUPAPI.DLL has no %s\n", name); \
         missing++; \
     }
-    LOAD(create_list, create_list_fn, "SetupDiCreateDeviceInfoList");
     LOAD(get_class, get_class_fn, "SetupDiGetClassDevsA");
-    LOAD(create_device, create_device_fn, "SetupDiCreateDeviceInfoA");
     LOAD(enum_device, enum_device_fn, "SetupDiEnumDeviceInfo");
-    LOAD(set_property, set_property_fn, "SetupDiSetDeviceRegistryPropertyA");
     LOAD(get_property, get_property_fn, "SetupDiGetDeviceRegistryPropertyA");
     LOAD(call_class, call_class_fn, "SetupDiCallClassInstaller");
     LOAD(get_params, get_params_fn, "SetupDiGetDeviceInstallParamsA");
-    LOAD(set_params, get_params_fn, "SetupDiSetDeviceInstallParamsA");
-    LOAD(build_drivers, build_drivers_fn, "SetupDiBuildDriverInfoList");
-    LOAD(enum_driver, enum_driver_fn, "SetupDiEnumDriverInfoA");
-    LOAD(set_driver, set_driver_fn, "SetupDiSetSelectedDriverA");
     LOAD(set_class_params, set_class_params_fn, "SetupDiSetClassInstallParamsA");
     LOAD(destroy_list, destroy_list_fn, "SetupDiDestroyDeviceInfoList");
 #undef LOAD
@@ -168,61 +150,100 @@ static int list_devices(void)
     return count;
 }
 
-static BOOL install(const char *inf)
+static BOOL set_text(HKEY key, const char *name, const char *value)
 {
-    static const char ids[] = HARDWARE_ID "\0";
-    HDEVINFO list;
-    SP_DEVINFO_DATA device;
-    SP_DEVINSTALL_PARAMS_A params;
-    SP_DRVINFO_DATA_A driver;
+    return RegSetValueEx(key, name, 0, REG_SZ, (const BYTE *)value,
+                         strlen(value) + 1) == ERROR_SUCCESS;
+}
+
+/* Creates the first free four-digit key under HKLM\<parent>. */
+static BOOL create_numbered(const char *parent, HKEY *key, char *path)
+{
+    DWORD made;
+    int i;
+
+    for (i = 0; i < 10000; i++) {
+        sprintf(path, "%s\\%04d", parent, i);
+        if (RegCreateKeyEx(HKEY_LOCAL_MACHINE, path, 0, NULL, 0, KEY_ALL_ACCESS,
+                           NULL, key, &made) != ERROR_SUCCESS) {
+            return FALSE;
+        }
+        if (made == REG_CREATED_NEW_KEY) {
+            return TRUE;
+        }
+        RegCloseKey(*key);
+    }
+    return FALSE;
+}
+
+/*
+ * Writes the entries Windows 98 SE's own wizard writes for a root device, then
+ * asks Windows to look for new devices. SetupAPI cannot do this silently on
+ * 98 SE: DIF_REGISTERDEVICE renames the device, loses track of it and opens
+ * the New Hardware wizard (docs/decisions/2026-12-17-phase0-install.md).
+ */
+static BOOL install(const char *folder)
+{
+    static const BYTE zero[4] = { 0, 0, 0, 0 };
+    static const BYTE capabilities[4] = { 0x14, 0, 0, 0 };
+    HMODULE library = LoadLibrary("CFGMGR32.DLL");
+    locate_fn locate = (locate_fn)GetProcAddress(library, "CM_Locate_DevNodeA");
+    reenumerate_fn reenumerate =
+        (reenumerate_fn)GetProcAddress(library, "CM_Reenumerate_DevNode");
+    char from[MAX_PATH + 16];
+    char to[MAX_PATH + 16];
+    char driver[MAX_PATH];
+    char device[MAX_PATH];
+    const char *driver_name;
+    DWORD root = 0;
+    HKEY key;
     BOOL worked;
 
-    if (list_devices() > 0) {
+    if (list_devices() != 0) {
         say("Already installed. Update it through Device Manager.\n");
         return FALSE;
     }
-    /*
-     * The full name is given because Windows 98 SE fails DICD_GENERATE_ID with
-     * ERROR_INVALID_DATA. One device is all there can be, so 0000 is enough.
-     */
-    list = create_list(&system_class, NULL);
-    if (!step("Create the device list", list != INVALID_HANDLE_VALUE)) {
+    if (!step("Find Configuration Manager", locate && reenumerate)) {
         return FALSE;
     }
-    device.cbSize = sizeof device;
-    worked = step("Create the device",
-                  create_device(list, HARDWARE_ID "\\0000", &system_class,
-                                "VelocityCore multi-core driver", NULL, 0,
-                                &device)) &&
-             step("Set its hardware ID",
-                  set_property(list, &device, SPDRP_HARDWAREID, (const BYTE *)ids,
-                               sizeof ids)) &&
-             step("Register it", call_class(DIF_REGISTERDEVICE, list, &device));
-    if (worked) {
-        memset(&params, 0, sizeof params);
-        params.cbSize = sizeof params;
-        worked = step("Read the install settings", get_params(list, &device, &params));
+    sprintf(from, "%s\\VELCORE.VXD", folder);
+    GetSystemDirectory(to, MAX_PATH);
+    strcat(to, "\\VELCORE.VXD");
+    if (!step("Copy the driver", CopyFile(from, to, FALSE)) ||
+        !step("Create the driver key", create_numbered(CLASS_KEY, &key, driver))) {
+        return FALSE;
     }
-    if (worked) {
-        params.Flags |= DI_ENUMSINGLEINF | DI_QUIETINSTALL;
-        strcpy(params.DriverPath, inf);
-        memset(&driver, 0, sizeof driver);
-        driver.cbSize = sizeof driver;
-        worked = step("Name the INF", set_params(list, &device, &params)) &&
-                 step("Read the INF",
-                      build_drivers(list, &device, SPDIT_COMPATDRIVER)) &&
-                 step("Find the driver in it",
-                      enum_driver(list, &device, SPDIT_COMPATDRIVER, 0, &driver)) &&
-                 step("Choose it", set_driver(list, &device, &driver)) &&
-                 step("Install it", call_class(DIF_INSTALLDEVICE, list, &device));
-        note_restart(list, &device);
-        if (!worked) {
-            /* Do not leave a half-made device behind. */
-            step("Undo", call_class(DIF_REMOVE, list, &device));
-        }
+    worked = set_text(key, "DevLoader", "*CONFIGMG") &&
+             set_text(key, "DeviceDriver", "VELCORE.VXD") &&
+             set_text(key, "DriverDesc", DEVICE_NAME) &&
+             set_text(key, "ProviderName", "VelocityCore") &&
+             set_text(key, "MatchingDeviceId", HARDWARE_ID);
+    RegCloseKey(key);
+    if (!step("Fill the driver key", worked) ||
+        !step("Create the device key", create_numbered(DEVICE_KEY, &key, device))) {
+        RegDeleteKey(HKEY_LOCAL_MACHINE, driver);
+        return FALSE;
     }
-    destroy_list(list);
-    return worked;
+    driver_name = driver + strlen(CLASS_KEY) - strlen("System"); /* System\NNNN */
+    worked = set_text(key, "Class", "System") &&
+             set_text(key, "ClassGUID", "{4d36e97d-e325-11ce-bfc1-08002be10318}") &&
+             set_text(key, "Driver", driver_name) &&
+             set_text(key, "Mfg", "VelocityCore") &&
+             set_text(key, "HardwareID", HARDWARE_ID) &&
+             set_text(key, "DeviceDesc", DEVICE_NAME) &&
+             RegSetValueEx(key, "ConfigFlags", 0, REG_BINARY, zero, 4) == 0 &&
+             RegSetValueEx(key, "Capabilities", 0, REG_BINARY, capabilities, 4) == 0;
+    RegCloseKey(key);
+    if (!step("Fill the device key", worked)) {
+        RegDeleteKey(HKEY_LOCAL_MACHINE, device);
+        RegDeleteKey(HKEY_LOCAL_MACHINE, driver);
+        return FALSE;
+    }
+    say("Device %s, driver key %s\n", device, driver_name);
+    if (!step("Start it", locate(&root, NULL, 0) == 0 && reenumerate(root, 0) == 0)) {
+        must_restart = 1; /* the entries are complete, so the next start loads it */
+    }
+    return TRUE;
 }
 
 static BOOL remove_all(void)
@@ -231,6 +252,7 @@ static BOOL remove_all(void)
     SP_DEVINFO_DATA device;
     SP_REMOVEDEVICE_PARAMS remove;
     DWORD index = 0;
+    char file[MAX_PATH + 16];
     BOOL worked = TRUE;
     int count = 0;
 
@@ -251,13 +273,19 @@ static BOOL remove_all(void)
     }
     say("Devices removed: %d\n", count);
     destroy_list(list);
+    /* Windows leaves the file. A program that loads the driver by name would
+     * then get this old copy, not its own. */
+    GetSystemDirectory(file, MAX_PATH);
+    strcat(file, "\\VELCORE.VXD");
+    if (GetFileAttributes(file) != 0xFFFFFFFFul) {
+        worked &= step("Delete the driver file", DeleteFile(file));
+    }
     return worked && count > 0;
 }
 
 int main(int argc, char **argv)
 {
     char folder[MAX_PATH];
-    char inf[MAX_PATH + 16];
     const char *action = argc > 1 ? argv[1] : "";
     char *name;
     BOOL worked = FALSE;
@@ -273,10 +301,9 @@ int main(int argc, char **argv)
         return 1;
     }
     say("VCSETUP %s\n", action);
-    sprintf(inf, "%s\\VELCORE.INF", folder);
     if (load_setupapi()) {
         if (stricmp(action, "/install") == 0) {
-            worked = install(inf);
+            worked = install(folder);
         } else if (stricmp(action, "/remove") == 0) {
             worked = remove_all();
         } else if (stricmp(action, "/list") == 0) {

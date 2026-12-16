@@ -17,6 +17,12 @@ Date: YYYY-MM-DD
 ## Consequences
 ```
 
+- [2026-12-17 Our own driver starts, sleeps, wakes and stops cores, and parks them in
+  the BIOS](2026-12-17-phase1-start-sleep-stop.md)
+- [2026-12-17 Extra cores start in QEMU and VMware, but the MP table can leave cores
+  out](2026-12-17-phase0-cores-in-vms.md)
+- [2026-12-17 The driver installs as a root device on 98 SE, and can be installed
+  silently through the registry](2026-12-17-phase0-install.md)
 - [2026-12-17 APEMU runs device emulators on a spare core: use it as a test and a
   source of facts, not code](2026-12-17-apemu-review.md)
 - [2026-12-17 Build from the ground up, and run only code written for it: not a fork

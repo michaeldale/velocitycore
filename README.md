@@ -7,7 +7,7 @@ Windows 95, 98 and Me run on one core, however many the machine has.
 VelocityCore will start the others and run code written for it on them. Windows
 itself stays on its one core and is not changed.
 
-## Current version: 0.1.0, in design
+## Current version: 0.1.0, in development
 
 There is no driver to download yet. What exists is the
 [plan](docs/plans/multi-core-driver.md). See [STATUS.md](docs/STATUS.md) for what

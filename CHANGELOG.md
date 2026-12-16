@@ -14,5 +14,11 @@ it was not tested.
 
 - Repository set up: documentation layout, version header and
   `scripts/check-tree.ps1`.
-- [Design and phases](docs/plans/multi-core-driver.md) written. No driver code
-  yet.
+- [Design and phases](docs/plans/multi-core-driver.md) written.
+- `VELCORE.VXD` starts, sleeps, wakes and stops the other cores when the test tool
+  `VCCORES.EXE` asks. It runs no jobs yet. Tested on Windows 98 SE in QEMU and
+  VMware.
+- `VELCORE.VXD` installs as a system device.
+  `VCSETUP.EXE` installs and removes it silently. Tested on Windows 98 SE in VMware.
+- `VCSURVEY.EXE` reports the processors, APIC, memory types, and SSE and AVX support
+  of a machine. It changes nothing. Tested on Windows 98 SE in QEMU and VMware.

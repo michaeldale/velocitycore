@@ -4,7 +4,19 @@ Status: open, last updated 2026-12-17
 
 ## Verified
 
-Nothing. No VelocityCore code has been written or run.
+In VMs only, on Windows 98 SE, 2026-12-17. Nothing has run on a real machine.
+
+- `VELCORE.VXD` starts, wakes, stops and restarts cores: 1,000 cycles in eight processor
+  layouts in QEMU and in VMware. Restart, shutdown, removal and MS-DOS mode are clean
+  with cores running, and a faulted or hung core is recovered.
+  [Record](decisions/2026-12-17-phase1-start-sleep-stop.md)
+- `VELCORE.VXD` installs, updates, disables, enables and
+  removes through Device Manager without a restart, and Safe Mode skips it (VMware).
+  [Record](decisions/2026-12-17-phase0-install.md)
+- Glidulator's driver starts extra cores and runs jobs on them in QEMU and VMware.
+  [Record](decisions/2026-12-17-phase0-cores-in-vms.md)
+- The CPU table and topology code passes 64 host checks, and the survey tool reads the
+  ACPI and MP tables correctly in both VMs.
 
 ## Known from other projects, not repeated by us
 
@@ -21,9 +33,9 @@ From reading their source and documents on 2026-12-17:
 
 | Question | Answered in |
 |---|---|
-| Do extra cores start in our QEMU and VMware guests? | Phase 0 |
-| Can the driver be installed, updated and removed as a device on 98 SE? | Phase 0 |
-| Does Safe Mode skip it? | Phase 0 |
+| Do suspend and resume work with cores running? Not handled yet. | Before release |
+| Does MWAIT work, and is the BIOS parking loop there, on real machines? | Hardware gate |
+| Does 98 SE keep SSE state on core 0 across thread switches? | Hardware gate |
 | What does it cost to hand over a job, and to feed a core thread? | Hardware gate |
 | Do sleeping cores slow core 0? | Hardware gate |
 | Does it work on AMD? | Hardware gate |

@@ -30,9 +30,8 @@ int main(int argc, char **argv)
         CloseHandle(driver);
         return 2;
     }
-    printf("VELCORE %lu.%lu.%lu loaded %s\n", state.version >> 16,
-           (state.version >> 8) & 255, state.version & 255,
-           state.dynamic ? "while Windows was running" : "at start-up");
+    printf("VELCORE %lu.%lu.%lu is loaded\n", state.version >> 16,
+           (state.version >> 8) & 255, state.version & 255);
     printf("devnodes=%lu load_type=%lu register=%ld\n", state.devnodes,
            state.load_type, (long)state.register_result);
     printf("starts=%lu stops=%lu removes=%lu shutdowns=%lu last=%ld active=%lu\n",

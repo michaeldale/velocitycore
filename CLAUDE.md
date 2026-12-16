@@ -10,8 +10,8 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
 
 - **VMs only.** Do not run anything from this project on a real machine until
   Michael says so. A fault here can lock the machine hard.
-- **Ground-up code.** Do not copy code from Glidulator (GPL) or smp.vxd (MIT).
-  Reading them for how the hardware and Windows behave is fine; cite the file and
+- **Ground-up code.** Do not copy code from Glidulator (GPL), smp.vxd (MIT), Linux
+  (GPL), APEMU or KernelEx (GPL). Reading them for how the hardware and Windows behave is fine; cite the file and
   commit. The licence of this project is not decided.
 - **Do not contact** the authors of those projects, or post about this one, unless
   Michael asks.
@@ -20,7 +20,14 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
 
 - `./scripts/check-tree.ps1` checks the documents, links, indexes and version. Run
   it before every commit.
-- There is no build or test suite yet. Add each gate here as it is created.
+- `./scripts/build.ps1` runs the host tests, then builds the driver and tools. Run it
+  after changing code. It needs Open Watcom and the Windows 98 DDK.
+- `./scripts/run-qemu-matrix.ps1` runs the core-start tests and the survey in QEMU.
+  It takes several minutes.
+- `./scripts/run-qemu-matrix.ps1 -Cores` runs our own start, wake and stop tests in
+  every processor layout. Run it after changing `src/worker`, `src/vxd/cores.c` or
+  `src/common`. `run-cores.ps1` runs them in a guest that is already up. Add each
+  new gate here as it is created.
 
 Never report a change as working because the code looks right. Either a check
 passed, or a guest or machine produced evidence, or say that it is untested.

@@ -1,6 +1,7 @@
 # Phase 0 started, stopped part way
 
-Status: open
+Status: done. Picked up the same day; Phase 0 passed. See the [cores](../decisions/2026-12-17-phase0-cores-in-vms.md)
+and [install](../decisions/2026-12-17-phase0-install.md) records, which replace the results here.
 Date: 2026-12-17. Stopped at Michael's request; he had not meant this session to start Phase 0.
 
 Logs are in `build/results/` (ignored by git).

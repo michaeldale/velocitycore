@@ -36,6 +36,7 @@ struct velcore_state {
 #define VCSURVEY_HAVE_APIC 1u
 #define VCSURVEY_HAVE_MTRR 2u
 #define VCSURVEY_HAVE_PAT 4u
+#define VCSURVEY_HAVE_APIC_REGISTERS 8u /* only while the APIC is on */
 struct vcsurvey_registers {
     vc_u32 have;
     vc_u32 cr0;
@@ -46,6 +47,11 @@ struct vcsurvey_registers {
     vc_u32 mtrr_cap[2];     /* MSR FEh */
     vc_u32 mtrr_default[2]; /* MSR 2FFh */
     vc_u32 mtrr[16][2];     /* MSR 200h to 20Fh, as many as the CPU has */
+    vc_u32 apic_id;         /* APIC registers 20h, 30h, F0h, 350h, 360h */
+    vc_u32 apic_version;
+    vc_u32 apic_spurious;
+    vc_u32 apic_lint0;
+    vc_u32 apic_lint1;
 };
 
 #endif
