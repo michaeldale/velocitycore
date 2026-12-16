@@ -1,0 +1,11 @@
+/build/
+/tmp/
+/VelocityCore-*.zip
+*.err
+*.map
+*.obj
+*.lib
+*.sym
+*.vxd
+*.dll
+*.exe

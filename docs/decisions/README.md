@@ -1,0 +1,21 @@
+# Decision records
+
+Choices, and measured facts about CPUs, BIOSes, VMs and Windows, with the evidence.
+Newest first. Include what the evidence ruled out.
+
+Start a record like this:
+
+```
+# <The decision or finding, in one line>
+
+Status: accepted
+Date: YYYY-MM-DD
+
+## Context
+## Options
+## Decision
+## Consequences
+```
+
+- [2026-12-17 Build from the ground up, and run only code written for it: not a fork
+  of GLSMP.VXD, and not smp.vxd's moving of Windows threads](2026-12-17-ground-up-build.md)
