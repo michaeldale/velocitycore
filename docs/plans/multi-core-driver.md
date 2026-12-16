@@ -15,6 +15,7 @@ Sources read for this plan:
 - Velocity9x `docs/plans/software-d3d-smp-workers.md` (6 Sep 2026) and the "Parked" section of
   `docs/plans/hardware-tnl.md`
 - The Windows 98 DDK at `C:\98DDK`
+- APEMU, source only, not run: [review](../decisions/2026-12-17-apemu-review.md)
 
 Statements marked **(check)** come from general knowledge, not from those sources or a test.
 
@@ -122,7 +123,12 @@ Not in version 1:
 3. Start each core individually with INIT and two startup IPIs. Do not broadcast.
 4. Switch the local APIC on only for the moment each IPI is sent, with interrupts off, then put it
    back. Both existing drivers found this necessary on Windows 98.
-5. Give each core about 100 ms to answer. If it does not, mark it unusable and continue.
+5. Give each core about 100 ms to answer. If it does not, send it INIT so it cannot start later in
+   memory we have reused, mark it unusable and continue. APEMU allows 500 ms and three attempts, so
+   measure the limit before fixing it.
+   - The first core to reach the startup page claims it. Any other core halts.
+   - The core writes a progress code at each startup stage. The failure report includes it.
+   - Move the GDT out of the startup page before that page is reused.
 6. Copy core 0's MTRR and PAT settings to each worker. Intel requires these to match across cores
    **(check)**. It matters here because Velocity9x and Glidulator switch the framebuffer to
    write-combining on core 0 at run time. Provide a "memory types changed" call so a display driver
@@ -324,6 +330,7 @@ Games that are limited by the graphics card or by their own single thread will n
 | Job never ends, or a core thread will not stop | Time limit for jobs, stop limit for core threads. The driver interrupts the worker with an NMI and recovers it. |
 | Windows changes memory under a job | Locking, registration rules, stress test with paging and process switches |
 | GLSMP.VXD or smp.vxd on the same machine | GLSMP restarts every other core when it starts, which would kill our jobs. Detect both by name; refuse to start if either is active. If cores vanish mid-job, report LOST and restart them later. |
+| APEMU on the same machine | It starts its core before Windows and keeps it. Restarting that core would kill its device. Detect it by INT 2Fh AX=C000h (`APRG`) or the VxD name `APBRIDGE`, and refuse to start. |
 | Suspend, restart, and "Restart in MS-DOS mode" | Stop workers on those events. Restart them on next use. Test each one. |
 | AMD barely tested: one user report for smp.vxd, none for GLSMP | Virtual AMD topology only until real machines are allowed. FX-6300 first after that. |
 | Compiler: a user reports that smp.vxd built with Open Watcom 2.0 does not load, and 1.9 does | Use the toolchain that already builds Velocity9x's mini-VDD, and check the output loads in Phase 0 |
@@ -352,7 +359,11 @@ The table comes from the Velocity9x records. Confirm what is online and where be
 Run Glidulator's `VXDLOAD.EXE` tests unchanged on a QEMU guest and a VMware guest with 2 and 4
 processors. If QEMU does not work, use VMware and record why: a user reports smp.vxd finds no extra
 cores there. Write a read-only survey tool for MADT, MP table, CPUID, APIC state, MTRRs and MWAIT.
-Spike the INF with a VxD that does nothing.
+Spike the INF with a VxD that does nothing. If the INF fails, try creating the device from the VxD
+through Configuration Manager, or loading it through INT 2Fh AX=1605h. APEMU does both.
+Optional second startup test: `APEMU.COM` with `GUS.MOD` from plain DOS, in a VM that can be rolled
+back. It prints the APIC IDs, the startup stage reached and the APIC error, which may explain a guest
+that finds no extra cores.
 *Go on if:* extra cores start and run a job in at least one VM, and the empty device installs,
 updates, disables and removes. Then review contact with the two authors.
 

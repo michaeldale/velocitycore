@@ -17,5 +17,7 @@ Date: YYYY-MM-DD
 ## Consequences
 ```
 
+- [2026-12-17 APEMU runs device emulators on a spare core: use it as a test and a
+  source of facts, not code](2026-12-17-apemu-review.md)
 - [2026-12-17 Build from the ground up, and run only code written for it: not a fork
   of GLSMP.VXD, and not smp.vxd's moving of Windows threads](2026-12-17-ground-up-build.md)
