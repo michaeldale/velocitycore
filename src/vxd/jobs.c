@@ -1143,6 +1143,10 @@ static vc_u32 submit(vc_u32 index, struct vc_submit *what)
         job->what.limit_ms = LONGEST_LIMIT_MS;
     }
     job->what.mxcsr &= 0xFFBFul; /* loading any other bit would fault */
+    /* An x87 error also raises the old FERR# signal, which hyperthreads share.
+     * Windows takes it for an error of the program on core 0 and ends that
+     * (seen on an Atom N280). So a job starts with the errors masked. */
+    job->what.x87_control |= 0x3Ful;
     if (what->flags & VC_SUBMIT_THREAD) {
         core_threads++;
     }

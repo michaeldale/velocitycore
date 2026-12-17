@@ -15,7 +15,7 @@ itself stays on its one core and is not changed.
 ## Current version: 0.1.0, in development
 
 There is no driver to download yet. It runs jobs on the other cores in virtual
-machines and on one real computer, an Intel Core i5-4570. The design is in the
+machines and on two real computers, an Intel Core i5-4570 and an Atom netbook. The design is in the
 [plan](docs/plans/multi-core-driver.md). See [STATUS.md](docs/STATUS.md) for what
 has been built and tested, and the [changelog](CHANGELOG.md) for changes.
 

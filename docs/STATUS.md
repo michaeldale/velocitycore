@@ -4,8 +4,12 @@ Status: open, last updated 2026-12-17
 
 ## Verified
 
-On Windows 98 SE, 2026-12-17. One real machine so far, the i5-4570. The rest is from VMs.
+On Windows 98 SE, 2026-12-17. Two real machines so far, the i5-4570 and the Atom netbook. The rest is
+from VMs.
 
+- **On the Atom N280 netbook** the hyperthread of the only core works as a worker, if switched on: full
+  test passed (4,332 checks), pictures 1.66 times as fast, no cost while it sleeps.
+  [Record](decisions/2026-12-17-atom-netbook-hyperthread.md)
 - **On an i5-4570** the driver starts, stops and recovers the three other cores, passes the full test
   (4,340 checks), installs, restarts with the cores busy, and removes. Velocity9x works beside it.
   Pictures are drawn 3.7 times as fast on four cores, and sleeping cores do not slow core 0.
@@ -62,4 +66,4 @@ From reading their source and documents on 2026-12-17:
 | Do sleeping cores slow core 0 where memory or the shared cache is the limit? | Hardware gate |
 | Does it work on AMD? | Hardware gate |
 | Is there a real gain in Velocity9x's software Direct3D? | Phase 4 |
-| Is the Atom's hyperthread worth using? | Phase 5 |
+| Is the Atom's hyperthread worth using in a real program? Yes in `VCDEMO`. | Phase 5 |

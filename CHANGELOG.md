@@ -41,6 +41,10 @@ it was not tested.
 - On PCs whose memory reaches above 2 GB, system memory is no longer taken for a graphics
   card's. Tested on the i5-4570, in QEMU and in VMware.
 - Setup replaces another build with the same version number. Tested on the i5-4570 and in QEMU.
-- `VCDEMO.EXE` shows a steady figure. Tested on the i5-4570.
+- `VCDEMO.EXE` shows a steady figure. Tested on the i5-4570 and the netbook.
+- Second real machine: an Atom N280 netbook, with its hyperthread switched on in the panel.
+- x87 errors are always masked in jobs. On the Atom, Windows took an error in a job for one of
+  whatever program was running, and ended that. Tested on the netbook, the i5-4570, in QEMU
+  and in VMware.
 - `VCSURVEY.EXE` reports the processors, APIC, memory types, and SSE and AVX support
   of a machine. It changes nothing. Tested on Windows 98 SE in QEMU and VMware.

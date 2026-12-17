@@ -10,6 +10,8 @@
  *   VCTEST /taken       loads GLSMP.VXD, if it is here, while the cores work
  *   VCTEST /standby     puts the machine to sleep with work on the workers, and
  *                       checks them after somebody has woken it. Also /hibernate
+ *   VCTEST /x87         also lets a worker report an x87 error. On an Atom with
+ *                       hyperthreading Windows then blames a program on core 0
  *   VCTEST /victim      used by the kill test: starts work and never ends
  *   Add: /other FILE     loads another VxD first, such as GLSMP.VXD
  *        /log FILE      write there and not to the console
@@ -187,7 +189,10 @@ static void test_registers(void)
     vc_u32 usual = 0x127F;
     int i;
 
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 5; i++) {
+        if (i == 4) {
+            control = 0x0260; /* a program that has x87 errors reported */
+        }
         prepare(&job, look_sse, &seen);
         job.needs = VC_NEED_SSE2;
         job.fn_plain = look;
@@ -202,7 +207,8 @@ static void test_registers(void)
         CHECK(seen.fs == 0 && seen.gs == 0);
         CHECK((seen.flags & 0x3600ul) == 0);  /* interrupts off, no port access */
         CHECK((seen.esp & 31) == 0);          /* where its argument is */
-        CHECK((seen.x87 & 0x0F3Ful) == (control & 0x0F3Ful));
+        /* errors are always masked, see velcore.h */
+        CHECK((seen.x87 & 0x0F3Ful) == ((control | 0x3Ful) & 0x0F3Ful));
         if (info.worker[0].features & VC_NEED_SSE2) {
             CHECK(seen.mxcsr == 0x1F80ul);
             CHECK(!(seen.xmm[0] | seen.xmm[1] | seen.xmm[2] | seen.xmm[3]));
@@ -262,6 +268,8 @@ static int zero;
 static int target;
 static vc_u32 x87_open = 0x1260; /* every x87 exception is reported */
 
+static int x87_errors;
+
 static void test_faults(void)
 {
     HANDLE kernel = GetModuleHandle("KERNEL32");
@@ -284,8 +292,8 @@ static void test_faults(void)
         { "port read", bad_port, 0, 13 },
         { "unknown instruction", bad_opcode, 0, 6 },
         { "divide by zero", bad_divide, &zero, 0 },
-        { "x87 divide by zero", bad_x87, &x87_open, 16 },
-        { "stack overflow", bad_stack, &zero, 14 }
+        { "stack overflow", bad_stack, &zero, 14 },
+        { "x87 divide by zero", bad_x87, &x87_open, 16 } /* last: only with /x87 */
     };
     static struct work mine;
     static struct work theirs;
@@ -293,7 +301,7 @@ static void test_faults(void)
     int i;
 
     printf("  KERNEL32 is at %08lX\n", (DWORD)kernel);
-    for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++) {
+    for (i = 0; i < (int)(sizeof bad / sizeof bad[0]) - !x87_errors; i++) {
         zero = 0;
         prepare(&job, bad[i].fn, bad[i].arg);
         vcSubmit(vc, &job);
@@ -1423,6 +1431,8 @@ int main(int argc, char **argv)
             freopen(argv[++i], "w", stdout);
         } else if (stricmp(argv[i], "/quick") == 0) {
             quick = 1;
+        } else if (stricmp(argv[i], "/x87") == 0) {
+            x87_errors = 1;
         } else if (stricmp(argv[i], "/calm") == 0) {
             calm = 1;
         } else if (stricmp(argv[i], "/only") == 0 && i + 1 < argc) {

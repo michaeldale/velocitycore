@@ -17,6 +17,8 @@ Date: YYYY-MM-DD
 ## Consequences
 ```
 
+- [2026-12-17 The Atom's hyperthread works and draws 1.66 times as fast, but shares its x87
+  errors with Windows](2026-12-17-atom-netbook-hyperthread.md)
 - [2026-12-17 It works on the first real machine, an i5-4570: four cores draw 3.7 times as
   fast](2026-12-17-first-real-machine-i5-4570.md)
 - [2026-12-17 The tester package is ready, and a second code review found 13 more

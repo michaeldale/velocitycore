@@ -1,7 +1,7 @@
 # A driver that lets Windows 9x use spare CPU cores
 
 Status: in progress. Phases 0 to 2 passed in VMs on 2026-12-17. Programs and drivers can
-run work on other cores. They passed on an i5-4570 the same day, the only real machine so far.
+run work on other cores. They passed on an i5-4570 and an Atom netbook the same day, the only real machines so far.
 
 Progress is tracked in the [roadmap](../../PLAN.md).
 
@@ -195,7 +195,8 @@ How both are run:
   and KernelEx sends some Windows calls to its own DLLs outside KERNEL32 (`core/resolver.cpp`).
 - **VxD code runs in ring 0** and comes through a separate queue that programs cannot write to.
 - Nothing switches between clients in the middle of a job, so no FPU or SSE state has to be saved.
-- The caller's x87 control word and MXCSR are passed along, so results match bit for bit.
+- The caller's x87 control word and MXCSR are passed along, so results match bit for bit. x87 errors are
+  always masked, see the [netbook record](../decisions/2026-12-17-atom-netbook-hyperthread.md).
 - SSE and AVX can be enabled on the workers without changing core 0. See 4.7.
 
 ### 4.4 Memory
@@ -442,7 +443,7 @@ Games that are limited by the graphics card or by their own single thread will n
 | A8U4I5, Pentium III | 1 core | Must install cleanly and report zero workers |
 | Remote: i3-540, i3-3250 (2 cores + HT); Core 2 Duo E7500, T7250; A10-5700; Ryzen 5900HX | Mixed | After Phase 3, with each owner's agreement |
 
-**The i5-4570 is allowed (Michael, 17 Dec 2026).** The others are listed for when he allows them.
+**The i5-4570 and the netbook are allowed (Michael, 17 Dec 2026).** The others are listed for when he allows them.
 
 The table comes from the Velocity9x records. Confirm what is online and where before testing.
 
@@ -489,6 +490,7 @@ machine. VM timings cannot answer this. Choose the method for Phase 4 from the r
 Check on 98 SE whether SSE state on core 0 survives thread switches. Test AVX on workers on the
 i5-4570 and FX-6300, with core 0 left unchanged.
 *i5-4570, 17 Dec 2026:* phases 1 to 3 [passed](../decisions/2026-12-17-first-real-machine-i5-4570.md). AVX, SSE state and sleep are still to do.
+*Netbook, 17 Dec 2026:* [passed](../decisions/2026-12-17-atom-netbook-hyperthread.md), and showed that x87 errors must stay masked on a worker.
 
 **Phase 3: install and manage.**
 INF, `SETUP.EXE`, `VCPANEL.EXE`, report file, upgrade and downgrade tests, on 98 SE. Me and 95 follow
@@ -509,7 +511,7 @@ looks, and must not start the cores.
 
 **Phase 5: hyperthreading on the Atom.**
 The same client plus an OpenGL lighting test on the netbook, worker on and off, measuring whole
-frame time. Set `Auto` from the result. Repeat on a 2-core HT machine.
+frame time. Set `Auto` from the result. `VCDEMO` alone gained 1.66 times (17 Dec 2026). Repeat on a 2-core HT machine.
 
 **Phase 6: release.**
 SDK with two samples, documentation, public repository, then offer adapters to other projects.
@@ -522,7 +524,7 @@ SDK with two samples, documentation, public repository, then offer adapters to o
 | 2 | Fork or new code, and licence | New code from the ground up. Licence not decided. Must be settled before the first public release. |
 | 3 | First client | Velocity9x software Direct3D |
 | 4 | First Windows version | 98 SE |
-| 5 | Machines that may be crashed | VMs and the i5-4570 |
+| 5 | Machines that may be crashed | VMs, the i5-4570 and the netbook |
 | 6 | Contact the other authors? | Not decided. Review after Phase 0. |
 | 7 | Name | VelocityCore or similar. Not final. A quick web search found no driver with that name. |
 | 8 | SSE and AVX | Wanted in Velocity9x later, as an option. Allow for it in the interface from version 1, see 4.7. |

@@ -8,8 +8,9 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
 
 ## Current limits
 
-- **VMs and the i5-4570 only.** Michael allowed that PC on 17 Dec 2026. Do not run
-  anything from this project on another real machine until he says so. A fault here
+- **VMs, the i5-4570 and the Atom netbook only.** Michael allowed those two on
+  17 Dec 2026. Do not run anything from this project on another real machine until he
+  says so. A fault here
   can lock the machine hard.
 - **Ground-up code.** Do not copy code from Glidulator (GPL), smp.vxd (MIT), Linux
   (GPL), APEMU or KernelEx (GPL). Reading them for how the hardware and Windows behave is fine; cite the file and

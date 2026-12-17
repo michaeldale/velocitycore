@@ -379,8 +379,10 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show)
         /* Some pictures take far longer than others, and they repeat after
          * ROUND. Only whole rounds can be compared. */
         if (pictures == ROUND) {
-            sprintf(title, "Keys 1 2 3: %lu a second, %s",
-                    pictures * 1000 / (GetTickCount() - since), names[way]);
+            vc_u32 tenths = pictures * 10000 / (GetTickCount() - since);
+
+            sprintf(title, "Keys 1 2 3: %lu.%lu a second, %s", tenths / 10, tenths % 10,
+                    names[way]);
             SetWindowText(window, title);
             since = GetTickCount();
             pictures = 0;

@@ -15,6 +15,9 @@
  * It must not call Windows, the C runtime's input, output or memory functions,
  * or a DLL. Doing so ends the job with VC_FAULT. Compile it without stack
  * checks (Open Watcom: -s), because those use FS, which is empty on a worker.
+ * It starts with the caller's x87 precision and rounding, but with x87 errors
+ * masked: a division by zero gives infinity. It must not unmask them. On some
+ * processors Windows would blame, and end, the program on the normal processor.
  *
  * Compatibility. A program built with version 1 works with every later driver,
  * and with none: then everything runs on the normal processor. A later driver
