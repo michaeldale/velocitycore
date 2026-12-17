@@ -486,6 +486,11 @@ Velocity9x software Direct3D rows, behind a setting, output compared byte for by
 *Stop point:* if two or more real cores do not give a clear gain on the 4570 and the FX-6300,
 write up why before adding clients.
 
+*Parked (Michael, 17 Dec 2026):* the next Velocity9x release has no VelocityCore support. The trial comes
+after it. So does one line in Velocity9x's log: driver version, extra cores running, and the reason if
+there are none. Add it when testers get VelocityCore or when the trial starts, whichever is first. It only
+looks, and must not start the cores.
+
 **Phase 5: hyperthreading on the Atom.**
 The same client plus an OpenGL lighting test on the netbook, worker on and off, measuring whole
 frame time. Set `Auto` from the result. Repeat on a 2-core HT machine.
@@ -506,6 +511,7 @@ SDK with two samples, documentation, public repository, then offer adapters to o
 | 7 | Name | VelocityCore or similar. Not final. A quick web search found no driver with that name. |
 | 8 | SSE and AVX | Wanted in Velocity9x later, as an option. Allow for it in the interface from version 1, see 4.7. |
 | 9 | Network driver or TCP stack | Possible later. Allow for it in the interface, see 4.8. Do not copy Linux code. |
+| 10 | VelocityCore in the next Velocity9x release? | No, not even in the log. Parked, see Phase 4. |
 
 ## 12. Related
 
