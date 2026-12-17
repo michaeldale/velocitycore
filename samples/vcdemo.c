@@ -23,6 +23,7 @@
 #define WIDTH 320
 #define HEIGHT 240
 #define ROWS_AT_ONCE 8
+#define ROUND 64 /* pictures until they repeat */
 #define DEEP 1000 /* raise it to give the cores more to do */
 
 /* All that the drawing needs. It is in memory from vcAlloc, so every core sees
@@ -319,6 +320,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show)
     vc_u32 pictures = 0;
     vc_u32 moment = 0;
     char title[120];
+    int timed = 0; /* which way the pictures counted so far were drawn */
 
     before = before;
     if (!begin()) {
@@ -354,6 +356,13 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show)
             TranslateMessage(&m);
             DispatchMessage(&m);
         }
+        if (timed != way) { /* start counting afresh */
+            timed = way;
+            pictures = 0;
+            since = GetTickCount();
+            sprintf(title, "Keys 1 2 3: timing %s", names[way]);
+            SetWindowText(window, title);
+        }
         draw(way, moment++);
         dc = GetDC(window);
         from = CreateCompatibleDC(dc);
@@ -367,7 +376,9 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show)
         DeleteDC(from);
         ReleaseDC(window, dc);
         pictures++;
-        if (GetTickCount() - since >= 1000) {
+        /* Some pictures take far longer than others, and they repeat after
+         * ROUND. Only whole rounds can be compared. */
+        if (pictures == ROUND) {
             sprintf(title, "Keys 1 2 3: %lu a second, %s",
                     pictures * 1000 / (GetTickCount() - since), names[way]);
             SetWindowText(window, title);

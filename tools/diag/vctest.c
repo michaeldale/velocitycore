@@ -620,6 +620,9 @@ static void test_memory(void)
     CHECK(many != NULL && physical != 0 && (physical & 4095) == 0);
     CHECK(many && touch(many) == VC_DONE && many[0] == 1);
     printf("  64 KB in one piece at %08lX, physical %08lX\n", (DWORD)many, physical);
+    /* Up there only a card's memory may be registered. Some PCs have their own
+     * memory at addresses like a card's (seen on an i5-4570). */
+    CHECK((DWORD)many < 0xC0000000ul || !vcRegister(vc, many, 0x10000));
     CHECK(many && vcFree(vc, many));
     CHECK(touch(many) == VC_FAULT);
 

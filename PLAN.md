@@ -1,6 +1,6 @@
 # VelocityCore roadmap
 
-Status: in progress. Phases 0 to 2 passed in VMs on 2026-12-17.
+Status: in progress. Phases 0 to 2 passed in VMs on 2026-12-17, and on the first real machine the same day.
 
 The design, risks and full exit tests are in
 [docs/plans/multi-core-driver.md](docs/plans/multi-core-driver.md). This page
@@ -11,7 +11,7 @@ tracks progress only.
 | 0 | Start extra cores with existing code; install an empty driver as a device | VMs | Done 2026-12-17: [cores](docs/decisions/2026-12-17-phase0-cores-in-vms.md), [install](docs/decisions/2026-12-17-phase0-install.md) |
 | 1 | Start, sleep and stop cores | VMs | Done 2026-12-17: [record](docs/decisions/2026-12-17-phase1-start-sleep-stop.md). |
 | 2 | Jobs, core threads, memory, faults, library, self-test | VMs | Done 2026-12-17: [record](docs/decisions/2026-12-17-phase2-jobs.md). Not run with KernelEx. No MinGW library yet. |
-| Gate | Repeat 1 and 2 on real machines and measure the cost of handing over work | Real machines, needs Michael's OK | Not started |
+| Gate | Repeat 1 and 2 on real machines and measure the cost of handing over work | Real machines, each needs Michael's OK | i5-4570 passed 2026-12-17: [record](docs/decisions/2026-12-17-first-real-machine-i5-4570.md). Still to do: sleep, AVX, AMD, the netbook, the Pentium III. |
 | 3 | Installer, control panel, tester report | 98 SE | Built and passed in VMs 2026-12-17: [record](docs/decisions/2026-12-17-phase3-setup-and-panel.md). [Package](docs/decisions/2026-12-17-tester-package.md) ready. Not tried by a tester. Update check and report button: later, before the first outside tester. |
 | 4 | Velocity9x software Direct3D as the first client. Stop here if there is no clear gain. | Real machines | Parked until after the next Velocity9x release |
 | 5 | Hyperthreading on the Atom netbook | Real machines | Not started |

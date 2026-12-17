@@ -231,6 +231,27 @@ static DWORD file_version(const char *path)
     return version;
 }
 
+/* Test versions can have the same number and not be the same. */
+static BOOL same_file(const char *one, const char *two)
+{
+    FILE *a = fopen(one, "rb");
+    FILE *b = fopen(two, "rb");
+    int c = 0;
+    BOOL same = a && b;
+
+    while (same && c != EOF) {
+        c = fgetc(a);
+        same = c == fgetc(b);
+    }
+    if (a) {
+        fclose(a);
+    }
+    if (b) {
+        fclose(b);
+    }
+    return same;
+}
+
 static DWORD running_version(void)
 {
     struct velcore_state state;
@@ -439,6 +460,8 @@ static BOOL update_driver(const char *from, DWORD version)
     reenumerate_fn reenumerate;
     char to[MAX_PATH + 16];
     BOOL placed;
+    BOOL stopped = FALSE;
+    DWORD before = running_version();
 
     if (!step("Find Configuration Manager",
               load_config_manager(&locate, &reenumerate))) {
@@ -463,6 +486,7 @@ static BOOL update_driver(const char *from, DWORD version)
             answer = remove_node(device.DevInst, 0);
         }
         say("Stop the old driver: %s (%lu)\n", answer ? "refused" : "ok", answer);
+        stopped = stopped || answer == 0;
     }
     if (list != INVALID_HANDLE_VALUE) {
         destroy_list(list);
@@ -473,7 +497,8 @@ static BOOL update_driver(const char *from, DWORD version)
     if (!placed) {
         return FALSE;
     }
-    if (!wait_until_running(version)) {
+    /* With the same number, the number does not tell which one runs. */
+    if (!wait_until_running(version) || (before == version && !stopped)) {
         say("The old version runs until Windows restarts\n");
         must_restart = 1;
     }
@@ -568,7 +593,7 @@ static BOOL install_driver(const char *folder)
         say("The newer version stays\n");
         return TRUE;
     }
-    if (theirs == ours) {
+    if (theirs == ours && same_file(from, to)) {
         DWORD running = running_version();
 
         say("The driver is up to date\n");
@@ -577,6 +602,9 @@ static BOOL install_driver(const char *folder)
             must_restart = 1;
         }
         return TRUE;
+    }
+    if (theirs == ours) {
+        say("It is another build of the same version\n");
     }
     return update_driver(from, ours);
 }
@@ -808,6 +836,12 @@ static const char *choose(const char *folder)
         sprintf(text, theirs ? "Update VelocityCore to version %s?"
                              : "Install VelocityCore %s?\n\nIt lets programs written for it "
                                "use the processor cores Windows leaves idle.",
+                VC_VERSION_STRING);
+        return MessageBox(NULL, text, "VelocityCore setup", MB_YESNO | MB_ICONQUESTION) ==
+                       IDYES ? "/install" : "";
+    }
+    if (ours && theirs == ours && !same_file(from, to)) {
+        sprintf(text, "Another build of VelocityCore %s is installed. Replace it with this one?",
                 VC_VERSION_STRING);
         return MessageBox(NULL, text, "VelocityCore setup", MB_YESNO | MB_ICONQUESTION) ==
                        IDYES ? "/install" : "";

@@ -1,7 +1,7 @@
 # A driver that lets Windows 9x use spare CPU cores
 
 Status: in progress. Phases 0 to 2 passed in VMs on 2026-12-17. Programs and drivers can
-run work on other cores. Nothing has run on a real machine.
+run work on other cores. They passed on an i5-4570 the same day, the only real machine so far.
 
 Progress is tracked in the [roadmap](../../PLAN.md).
 
@@ -442,7 +442,7 @@ Games that are limited by the graphics card or by their own single thread will n
 | A8U4I5, Pentium III | 1 core | Must install cleanly and report zero workers |
 | Remote: i3-540, i3-3250 (2 cores + HT); Core 2 Duo E7500, T7250; A10-5700; Ryzen 5900HX | Mixed | After Phase 3, with each owner's agreement |
 
-**VMs only for now (Michael, 17 Dec 2026).** The real machines are listed for when that changes.
+**The i5-4570 is allowed (Michael, 17 Dec 2026).** The others are listed for when he allows them.
 
 The table comes from the Velocity9x records. Confirm what is online and where before testing.
 
@@ -488,6 +488,7 @@ do not slow core 0. Measure the cost of handing over work, as a job and to a cor
 machine. VM timings cannot answer this. Choose the method for Phase 4 from the result.
 Check on 98 SE whether SSE state on core 0 survives thread switches. Test AVX on workers on the
 i5-4570 and FX-6300, with core 0 left unchanged.
+*i5-4570, 17 Dec 2026:* phases 1 to 3 [passed](../decisions/2026-12-17-first-real-machine-i5-4570.md). AVX, SSE state and sleep are still to do.
 
 **Phase 3: install and manage.**
 INF, `SETUP.EXE`, `VCPANEL.EXE`, report file, upgrade and downgrade tests, on 98 SE. Me and 95 follow
@@ -521,7 +522,7 @@ SDK with two samples, documentation, public repository, then offer adapters to o
 | 2 | Fork or new code, and licence | New code from the ground up. Licence not decided. Must be settled before the first public release. |
 | 3 | First client | Velocity9x software Direct3D |
 | 4 | First Windows version | 98 SE |
-| 5 | Machines that may be crashed | VMs only for now |
+| 5 | Machines that may be crashed | VMs and the i5-4570 |
 | 6 | Contact the other authors? | Not decided. Review after Phase 0. |
 | 7 | Name | VelocityCore or similar. Not final. A quick web search found no driver with that name. |
 | 8 | SSE and AVX | Wanted in Velocity9x later, as an option. Allow for it in the interface from version 1, see 4.7. |

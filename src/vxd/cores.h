@@ -3,6 +3,7 @@
 
 #include "velocitycore/panel.h"
 #include "velocitycore/phase1.h"
+#include "velocitycore/rules.h"
 
 /* Memory shared with the code in src\worker. Keep both in step. */
 
@@ -157,6 +158,7 @@ extern void __cdecl velcore_free(vc_u32 handle);
 extern void __cdecl velcore_let_programs_use(vc_u32 first_page, vc_u32 pages);
 extern void *__cdecl velcore_map_physical(vc_u32 address, vc_u32 bytes);
 extern vc_u32 __cdecl velcore_milliseconds(void);
+void velcore_read_memory_types(struct vc_memory_types *types);
 extern vc_u32 __cdecl velcore_lock_pages(vc_u32 first_page, vc_u32 pages);
 extern void __cdecl velcore_unlock_pages(vc_u32 first_page, vc_u32 pages);
 extern vc_u32 __cdecl velcore_page_entries(vc_u32 first_page, vc_u32 pages, vc_u32 *out);

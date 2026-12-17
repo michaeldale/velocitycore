@@ -8,7 +8,8 @@ existing programs or games faster.
 PLEASE READ FIRST
 
   This is a test version for Windows 98 Second Edition. So far it has run in
-  virtual machines only. On a real computer it can lock up Windows.
+  virtual machines and on one real computer (Intel Core i5-4570). On another it
+  can lock up Windows.
   Use a computer whose contents you can lose, or make a backup first.
 
   Do not use it together with GLSMP.VXD (Glidulator), smp.vxd or APEMU.
@@ -25,8 +26,8 @@ INSTALL
 TEST
 
   1. In the panel, press Test. It takes about half a minute.
-  2. Run VCDEMO.EXE. Press 1, 2 and 3. The title shows the pictures drawn each
-     second with one core, with jobs, and with core threads.
+  2. Run VCDEMO.EXE. Press 1, 2 and 3. After a few seconds the title shows the
+     pictures drawn each second with one core, with jobs, and with core threads.
   3. In the panel, press Save report. Send us VCREPORT.TXT, from
      C:\Program Files\VelocityCore, and tell us:
        - which computer or mainboard, and which processor

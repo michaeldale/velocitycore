@@ -60,4 +60,21 @@ vc_u32 vc_threads_allowed(vc_u32 workers);
 vc_u32 vc_check_range(vc_u32 address, vc_u32 bytes, int vxd, vc_u32 *first_page,
                       vc_u32 *pages);
 
+/* How the processor caches physical memory: its MTRRs. Intel SDM vol. 3,
+ * "Memory Type Range Registers". */
+#define VC_MAX_TYPE_RANGES 16
+struct vc_memory_types {
+    vc_u32 standard; /* MSR 2FFh, the low half: the type of what no range covers */
+    vc_u32 ranges;
+    vc_u32 range[VC_MAX_TYPE_RANGES][4]; /* base low, base high, mask low, mask high */
+};
+
+/*
+ * Is this physical page a card's, and not the computer's memory? Memory is
+ * cached, a card's is not. The address alone does not tell: the BIOS of a PC
+ * with much memory lets it reach to 3 GB and more, and Windows 98 can have all
+ * of its own above 2 GB (seen on an i5-4570). Below 2 GB the answer is no.
+ */
+int vc_is_card_memory(vc_u32 physical, const struct vc_memory_types *types);
+
 #endif

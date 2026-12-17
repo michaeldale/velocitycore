@@ -17,9 +17,6 @@
 #define DEFAULT_LIMIT_MS 2000ul
 #define LONGEST_LIMIT_MS 600000ul
 #define LARGEST_ALLOCATION 0x4000000ul
-/* A physical address from here up is a card's, not memory's. Windows 9x does not
- * run with 2 GB of memory. */
-#define LOWEST_DEVICE 0x80000000ul
 #define PAGE_IS_DIRTY 0x40ul
 #define LOCK_US 200000ul
 #define END_US 100000ul
@@ -916,6 +913,7 @@ static vc_u32 register_region(struct client *client, vc_u32 address, vc_u32 byte
     vc_u32 locked;
     vc_u32 i;
     vc_u32 place = vc_check_range(address, bytes, (int)client->vxd, &first, &pages);
+    static struct vc_memory_types types; /* the caller holds the mutex */
 
     if (place != VC_RANGE_OK && place != VC_RANGE_DEVICE) {
         return ERROR_INVALID_PARAMETER;
@@ -930,6 +928,9 @@ static vc_u32 register_region(struct client *client, vc_u32 address, vc_u32 byte
     client->region[index].first_page = first;
     client->region[index].pages = pages;
     client->region[index].locked = locked;
+    if (!locked) {
+        velcore_read_memory_types(&types);
+    }
     for (i = 0; i < pages; i++) {
         vc_u32 entry = 0;
 
@@ -937,7 +938,7 @@ static vc_u32 register_region(struct client *client, vc_u32 address, vc_u32 byte
          * cannot always be locked, and need not be: it never moves. */
         if (!velcore_page_entries(first + i, 1, &entry) || !(entry & 1) ||
             (!client->vxd && !(entry & SPACE_USER)) ||
-            (!locked && entry < LOWEST_DEVICE) ||
+            (!locked && !vc_is_card_memory(entry & 0xFFFFF000ul, &types)) ||
             !velcore_space_map(&client->space, (first + i) << 12, entry,
                                entry & (SPACE_WRITE | SPACE_CACHE_BITS |
                                         (client->vxd ? 0 : SPACE_USER)))) {

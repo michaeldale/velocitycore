@@ -17,6 +17,8 @@ Date: YYYY-MM-DD
 ## Consequences
 ```
 
+- [2026-12-17 It works on the first real machine, an i5-4570: four cores draw 3.7 times as
+  fast](2026-12-17-first-real-machine-i5-4570.md)
 - [2026-12-17 The tester package is ready, and a second code review found 13 more
   faults](2026-12-17-tester-package.md)
 - [2026-12-17 A program built for interface version 1 keeps working with later drivers,

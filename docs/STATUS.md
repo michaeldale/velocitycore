@@ -4,7 +4,12 @@ Status: open, last updated 2026-12-17
 
 ## Verified
 
-In VMs only, on Windows 98 SE, 2026-12-17. Nothing has run on a real machine.
+On Windows 98 SE, 2026-12-17. One real machine so far, the i5-4570. The rest is from VMs.
+
+- **On an i5-4570** the driver starts, stops and recovers the three other cores, passes the full test
+  (4,340 checks), installs, restarts with the cores busy, and removes. Velocity9x works beside it.
+  Pictures are drawn 3.7 times as fast on four cores, and sleeping cores do not slow core 0.
+  [Record](decisions/2026-12-17-first-real-machine-i5-4570.md)
 
 - A package for testers installs, tests and removes as its readme says. A sample draws the
   same pictures on one core and on several. [Record](decisions/2026-12-17-tester-package.md)
@@ -27,7 +32,7 @@ In VMs only, on Windows 98 SE, 2026-12-17. Nothing has run on a real machine.
   [Record](decisions/2026-12-17-phase0-install.md)
 - Glidulator's driver starts extra cores and runs jobs on them in QEMU and VMware.
   [Record](decisions/2026-12-17-phase0-cores-in-vms.md)
-- The CPU table and topology code passes 64 host checks, the queue and memory rules 70,
+- The CPU table and topology code passes 64 host checks, the queue and memory rules 82,
   the numbers of the interface 94, and the survey tool reads the
   ACPI and MP tables correctly in both VMs.
 
@@ -46,15 +51,15 @@ From reading their source and documents on 2026-12-17:
 
 | Question | Answered in |
 |---|---|
-| Do cores come back after a real sleep? Tried only in VMware. | Hardware gate |
+| Do cores come back after a real sleep? Tried only in VMware. | Hardware gate, with somebody at the PC |
 | Is anything missing in the interface for Velocity9x? Then freeze version 1. | Velocity9x trial |
 | Does it all hold with KernelEx installed? | Before testers use it |
 | A MinGW version of the library | Before release |
 | Can a driver hear of a finished job sooner than 20 ms? | When a driver needs it |
-| Does MWAIT work, and is the BIOS parking loop there, on real machines? | Hardware gate |
+| Do MWAIT and the BIOS parking loop work on other machines? Yes on the i5-4570. | Hardware gate |
 | Does 98 SE keep SSE state on core 0 across thread switches? | Hardware gate |
-| What does it cost to hand over a job, and to feed a core thread? | Hardware gate |
-| Do sleeping cores slow core 0? | Hardware gate |
+| Costs on other machines. i5-4570: a job 7 to 9 us, a core thread 5 us. | Hardware gate |
+| Do sleeping cores slow core 0 where memory or the shared cache is the limit? | Hardware gate |
 | Does it work on AMD? | Hardware gate |
 | Is there a real gain in Velocity9x's software Direct3D? | Phase 4 |
 | Is the Atom's hyperthread worth using? | Phase 5 |

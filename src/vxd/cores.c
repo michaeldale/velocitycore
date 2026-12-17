@@ -330,6 +330,30 @@ static void note_settings(struct velcore_shared *shared)
     add_setting(shared, 0x2FF);
 }
 
+/* The same of core 0, to tell a card's memory from the computer's. */
+void velcore_read_memory_types(struct vc_memory_types *types)
+{
+    vc_u32 value[2];
+    vc_u32 i;
+
+    types->standard = 0;
+    types->ranges = 0;
+    if (!(processor.leaf1[3] & 0x1000ul)) {
+        return;
+    }
+    read_msr(0x2FF, value);
+    types->standard = value[0];
+    read_msr(0xFE, value);
+    types->ranges = value[0] & 0xFFul;
+    if (types->ranges > VC_MAX_TYPE_RANGES) {
+        types->ranges = VC_MAX_TYPE_RANGES;
+    }
+    for (i = 0; i < types->ranges; i++) {
+        read_msr(0x200 + i * 2, &types->range[i][0]);
+        read_msr(0x201 + i * 2, &types->range[i][2]);
+    }
+}
+
 static void release_memory(void)
 {
     vc_u32 i;

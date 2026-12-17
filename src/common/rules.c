@@ -92,3 +92,29 @@ vc_u32 vc_check_range(vc_u32 address, vc_u32 bytes, int vxd, vc_u32 *first_page,
     *pages = (last >> 12) - (address >> 12) + 1;
     return vxd || last < 0xC0000000ul ? VC_RANGE_OK : VC_RANGE_DEVICE;
 }
+
+int vc_is_card_memory(vc_u32 physical, const struct vc_memory_types *types)
+{
+    int cached = 0;
+    vc_u32 i;
+
+    if (physical < 0x80000000ul) {
+        return 0;
+    }
+    if (!(types->standard & 0x800ul)) { /* MTRRs off */
+        return 1;
+    }
+    for (i = 0; i < types->ranges && i < VC_MAX_TYPE_RANGES; i++) {
+        const vc_u32 *range = types->range[i];
+        vc_u32 mask = range[2] & 0xFFFFF000ul;
+
+        if ((range[2] & 0x800ul) && !((range[0] ^ physical) & mask) &&
+            !(range[1] & range[3])) {
+            if ((range[0] & 0xFFul) < 4) { /* uncached or write-combining wins */
+                return 1;
+            }
+            cached = 1;
+        }
+    }
+    return !cached && (types->standard & 0xFFul) < 4;
+}
