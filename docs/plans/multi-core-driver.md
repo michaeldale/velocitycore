@@ -1,7 +1,7 @@
 # A driver that lets Windows 9x use spare CPU cores
 
-Status: in progress. Phases 0 and 1 passed in VMs on 2026-12-17. Our driver starts and stops cores, but
-runs no jobs yet.
+Status: in progress. Phases 0 to 2 passed in VMs on 2026-12-17. Programs and drivers can
+run work on other cores. Nothing has run on a real machine.
 
 Progress is tracked in the [roadmap](../../PLAN.md).
 
@@ -213,8 +213,8 @@ process switch, can move or page out memory at any time, and only flushes its ow
 - Each client process gets its own page directory for the workers, so several clients can have jobs
   running. It starts empty. It holds only what that client allocated or registered, plus the driver's
   own pages, which ring 3 cannot reach. It is not a copy of the Windows page directory.
-- `vcRegister` refuses the code of Windows system DLLs and of KernelEx's DLLs. How to recognise
-  them reliably is open. Do not use a fixed address: KernelEx expects KERNEL32 at `BFF70000` on 98
+- `vcRegister` refuses the code of Windows system DLLs and of KernelEx's DLLs. They are
+  recognised by name, which catches mistakes and no more. Do not use a fixed address: KernelEx expects KERNEL32 at `BFF70000` on 98
   and `BFF60000` on Me (`vxd/vxdmain.cpp`).
 - Each worker reloads its page tables before a job, and global pages stay off on workers, so old
   translations cannot survive.
@@ -226,9 +226,9 @@ process switch, can move or page out memory at any time, and only flushes its ow
 
 ### 4.5 Job queue
 
-- Submitting must be cheap. Each client has a queue in shared memory. The library writes the job
-  and, on MWAIT machines, the write itself wakes a worker. `DeviceIoControl` is needed only to
-  wake a HLT sleeper.
+- A job is submitted with `DeviceIoControl`, into a queue only the driver can write. The first idea was
+  a queue in shared memory, to save that call. Phase 2 left it out: small pieces of work go to a core
+  thread, which needs no call. Add it if the hardware gate shows that jobs cost too much.
 - Workers are shared between clients in turn, so one busy program cannot starve a display driver.
 - Waiting: spin briefly, then `Sleep(0)`/`Sleep(1)`. Drivers that must not yield can poll instead.
 - Core threads skip this queue. The client and the thread share their own.
@@ -305,8 +305,10 @@ the TCP processing. That needs three things, which other drivers can use too:
 
 1. **Completion notice for VxDs.** A driver cannot sit and wait for a job. It gives a callback, which
    VelocityCore runs on core 0 as a VMM event. How a worker gets core 0's attention is open: Windows
-   leaves the local APIC off on some machines, so an interrupt from the worker may not be possible,
-   and the other choice is for core 0 to check on a timer. Phase 2 decides and measures the delay.
+   leaves the local APIC off on some machines, so a worker cannot interrupt core 0, and core 0 checks
+   on a timer. Phase 2 measured up to about 20 ms, sometimes 31. A network driver would look at its jobs
+   at each interrupt of the card, or need a better way
+   ([what was tried](../decisions/2026-12-17-phase2-jobs.md)).
 2. **Buffers a card can use.** `vcAlloc` gets an option for memory that is physically contiguous, and
    returns its physical address.
 3. **Buffer pools.** A driver registers a pool once and reuses it. Registering memory for each packet
@@ -317,7 +319,7 @@ The code is written from the ground up. No Linux code is copied.
 ## 5. Interface for developers
 
 ```c
-#include "velcore.h"                 /* plain C, no C runtime needed */
+#include "velocitycore/velcore.h"         /* plain C, no C runtime needed */
 
 VC_CLIENT *vc = vcOpen(VC_API_VERSION);   /* always works; may have 0 workers */
 vcGetInfo(vc, &info);                     /* workers, kind and features of each, reason if none */
@@ -328,16 +330,16 @@ vcRegister(vc, vram, vram_bytes);
 VC_JOB job = { draw_band, &band, 0 };
 vcSubmit(vc, &job);                       /* no workers: runs here, now */
 draw_my_own_band();
-vcWait(vc, &job, timeout_ms);             /* DONE, FAULT, TIMEOUT, LOST or UNSUPPORTED */
+vcWait(vc, &job, timeout_ms);             /* DONE, FAULT, TIMEOUT, LOST, UNSUPPORTED or CANCELLED */
 
 job.needs = VC_NEED_SSE2;                 /* optional; 0 means plain code */
 job.fn = draw_band_sse2;
 job.fn_plain = draw_band;                 /* used where SSE2 is missing, such as on core 0 */
 
-vcParallelFor(vc, fn, ctx, count);        /* the common split-and-join case */
+vcParallelFor(vc, fn, ctx, count, 0, 0);  /* the common split-and-join case */
 
 /* core thread: keeps a core until stopped */
-VC_THREAD *t = vcThreadStart(vc, render_loop, &queue);
+VC_THREAD *t = vcThreadStart(vc, render_loop, &queue, 0);
 queue.head++;                             /* add work */
 vcThreadSignal(t);                        /* cheap if it is already awake */
 vcThreadStop(t, timeout_ms);
@@ -461,6 +463,7 @@ with KernelEx installed, because some testers use it. An SSE2 job gets clean reg
 stack, runs its plain version when no worker is free and core 0 lacks SSE2, and reports `UNSUPPORTED`
 when it has no plain version. A test VxD gets its completion callback on core 0, and uses a buffer from a
 registered pool with a known physical address (4.8).
+*Passed, 17 Dec 2026:* [record](../decisions/2026-12-17-phase2-jobs.md), but not repeated with KernelEx.
 
 **Gate: real hardware, needs Michael's OK.**
 Repeat Phases 1 and 2 on the i5-4570, FX-6300, netbook and Pentium III. Check that sleeping workers
@@ -502,6 +505,7 @@ SDK with two samples, documentation, public repository, then offer adapters to o
 
 ## 12. Related
 
+- Phase 2 results: [jobs and core threads](../decisions/2026-12-17-phase2-jobs.md)
 - Phase 1 results: [start, sleep, stop](../decisions/2026-12-17-phase1-start-sleep-stop.md)
 - Phase 0 results: [cores in VMs](../decisions/2026-12-17-phase0-cores-in-vms.md) and
   [install](../decisions/2026-12-17-phase0-install.md)

@@ -23,13 +23,12 @@
 #define IPI_STARTUP 0x4600ul
 #define IPI_NMI 0x4400ul
 
-/* Pages of the locked block. Workers follow, two pages each. */
-#define PAGE_DIRECTORY 0
-#define PAGE_TABLES 1
-#define PAGE_TABLE_COUNT 4
-#define PAGE_SHARED 5
-#define PAGE_CODE 6
-#define PAGE_WORKERS 7
+#define FIRST_SPIN 4000ul /* looks for work before the first sleep, about 50 us */
+
+/* Pages of the locked block. Workers follow, WORKER_PAGES each. */
+#define PAGE_SHARED 0
+#define PAGE_CODE 1
+#define PAGE_WORKERS 2
 
 extern void cpuid(vc_u32 leaf, vc_u32 subleaf, vc_u32 *out);
 #pragma aux cpuid = \
@@ -40,18 +39,16 @@ extern void read_msr(vc_u32 number, vc_u32 *out);
     parm [ecx] [edi] modify [eax edx];
 extern void write_msr(vc_u32 number, vc_u32 low, vc_u32 high);
 #pragma aux write_msr = ".586" "wrmsr" parm [ecx] [eax] [edx];
-extern vc_u32 cycles(void);
-#pragma aux cycles = ".586" "rdtsc" value [eax] modify [edx];
-extern vc_u32 interrupts_off(void);
-#pragma aux interrupts_off = "pushfd" "pop eax" "cli" value [eax];
-extern void interrupts_back(vc_u32 flags);
-#pragma aux interrupts_back = "push eax" "popfd" parm [eax];
 extern vc_u32 flags_after(vc_u32 change);
 #pragma aux flags_after = "pushfd" "pop eax" "mov edx, eax" "xor eax, ecx" \
     "push eax" "popfd" "pushfd" "pop eax" "push edx" "popfd" "xor eax, edx" \
     parm [ecx] value [eax] modify [edx];
-extern void relax(void);
-#pragma aux relax = 0xF3 0x90;
+extern vc_u32 exchange(volatile vc_u32 *at, vc_u32 value);
+#pragma aux exchange = "xchg [ecx], eax" parm [ecx] [eax] value [eax];
+extern vc_u32 read_cr4(void);
+#pragma aux read_cr4 = ".586" "mov eax, cr4" value [eax];
+
+struct velcore_space velcore_base;
 
 static struct velcore_cores_report report;
 static struct vc_choice choice;
@@ -72,6 +69,10 @@ static vc_u32 start_physical;
 static vc_u32 start_handle;
 static struct velcore_start *start;
 static vc_u32 first_worker_page;
+static vc_u32 block_pages;
+static vc_u8 *stacks; /* ring 3 stacks, each with an unused page below it */
+static vc_u32 stacks_handle;
+static int base_ready;
 
 static void copy(void *to, const void *from, vc_u32 bytes)
 {
@@ -94,7 +95,7 @@ static void clear(void *to, vc_u32 bytes)
 
 static struct velcore_worker *worker(vc_u32 index)
 {
-    return (struct velcore_worker *)(block + (first_worker_page + index * 2) * 4096);
+    return (struct velcore_worker *)(block + (first_worker_page + index * WORKER_PAGES) * 4096);
 }
 
 /* ---- time ---- */
@@ -102,25 +103,25 @@ static struct velcore_worker *worker(vc_u32 index)
 /* Windows' clock can stall in a VM, so the result is kept within reason. */
 static void measure_clock(void)
 {
-    vc_u32 from = cycles();
+    vc_u32 from = velcore_cycles();
     vc_u32 tick = velcore_milliseconds();
     vc_u32 began;
     vc_u32 now;
 
     report.cycles_per_us = SLOWEST_CLOCK;
     while ((now = velcore_milliseconds()) == tick) {
-        if (cycles() - from > SLOWEST_CLOCK * 100000ul) {
+        if (velcore_cycles() - from > SLOWEST_CLOCK * 100000ul) {
             return;
         }
     }
     began = now;
-    from = cycles();
+    from = velcore_cycles();
     while ((now = velcore_milliseconds()) - began < 20) {
-        if (cycles() - from > SLOWEST_CLOCK * 200000ul) {
+        if (velcore_cycles() - from > SLOWEST_CLOCK * 200000ul) {
             return;
         }
     }
-    report.cycles_per_us = (cycles() - from) / ((now - began) * 1000ul);
+    report.cycles_per_us = (velcore_cycles() - from) / ((now - began) * 1000ul);
     if (report.cycles_per_us > SLOWEST_CLOCK || report.cycles_per_us == 0) {
         report.cycles_per_us = SLOWEST_CLOCK;
     }
@@ -128,15 +129,15 @@ static void measure_clock(void)
 
 static int passed(vc_u32 from, vc_u32 us)
 {
-    return cycles() - from >= us * report.cycles_per_us;
+    return velcore_cycles() - from >= us * report.cycles_per_us;
 }
 
 static void wait_us(vc_u32 us)
 {
-    vc_u32 from = cycles();
+    vc_u32 from = velcore_cycles();
 
     while (!passed(from, us)) {
-        relax();
+        velcore_relax();
     }
 }
 
@@ -144,7 +145,7 @@ static void wait_us(vc_u32 us)
 
 static int send_ipi(vc_u32 apic_id, vc_u32 command)
 {
-    vc_u32 flags = interrupts_off();
+    vc_u32 flags = velcore_interrupts_off();
     vc_u32 tries;
 
     if (!(apic_base[0] & 0x800ul)) {
@@ -156,12 +157,12 @@ static int send_ipi(vc_u32 apic_id, vc_u32 command)
         if (!(apic[APIC_COMMAND_LOW / 4] & 0x1000ul)) {
             break; /* delivered */
         }
-        relax();
+        velcore_relax();
     }
     if (!(apic_base[0] & 0x800ul)) {
         write_msr(0x1B, apic_base[0], apic_base[1]);
     }
-    interrupts_back(flags);
+    velcore_interrupts_back(flags);
     return tries < 100000ul;
 }
 
@@ -183,7 +184,7 @@ static vc_u32 open_apic(void)
             return VELCORE_NO_MEMORY;
         }
     }
-    flags = interrupts_off();
+    flags = velcore_interrupts_off();
     if (!report.apic_was_on) {
         write_msr(0x1B, apic_base[0] | 0x800ul, apic_base[1]);
     }
@@ -192,7 +193,7 @@ static vc_u32 open_apic(void)
     if (!report.apic_was_on) {
         write_msr(0x1B, apic_base[0], apic_base[1]);
     }
-    interrupts_back(flags);
+    velcore_interrupts_back(flags);
     report.apic_version = version;
     /* Integrated APICs are version 10h to 1Fh. All ones: nothing is there. */
     if (!(now[0] & 0x800ul) || (version & 0xF0ul) != 0x10ul) {
@@ -275,34 +276,6 @@ static vc_u32 discover(void)
 
 /* ---- memory ---- */
 
-/* Maps one page for the workers, for ring 0 only. Nothing else is mapped. */
-static int map_page(vc_u32 linear, vc_u32 physical)
-{
-    vc_u32 *directory = (vc_u32 *)(block + PAGE_DIRECTORY * 4096);
-    vc_u32 slot = linear >> 22;
-    vc_u32 i;
-
-    if (!directory[slot]) {
-        for (i = 0; i < PAGE_TABLE_COUNT; i++) {
-            vc_u32 page = (block_physical + (PAGE_TABLES + i) * 4096) | 3;
-            vc_u32 used;
-
-            for (used = 0; used < 1024 && directory[used] != page; used++) {
-            }
-            if (used == 1024) {
-                directory[slot] = page;
-                break;
-            }
-        }
-        if (i == PAGE_TABLE_COUNT) {
-            return 0;
-        }
-    }
-    ((vc_u32 *)(block + ((directory[slot] & 0xFFFFF000ul) - block_physical)))
-        [(linear >> 12) & 1023] = (physical & 0xFFFFF000ul) | 3;
-    return 1;
-}
-
 static void describe(vc_u32 *entry, vc_u32 base, vc_u32 limit, vc_u32 access)
 {
     entry[0] = (base << 16) | (limit & 0xFFFFul);
@@ -353,46 +326,197 @@ static void note_settings(struct velcore_shared *shared)
 
 static void release_memory(void)
 {
+    vc_u32 i;
+
+    if (base_ready) {
+        for (i = 0; block && i < block_pages; i++) {
+            velcore_space_unmap(&velcore_base, (vc_u32)block + i * 4096);
+        }
+        if (start_page) {
+            velcore_space_unmap(&velcore_base, start_physical);
+        }
+    }
     if (block_handle) {
         velcore_free(block_handle);
     }
     if (start_handle) {
         velcore_free(start_handle);
     }
+    if (stacks_handle) {
+        velcore_free(stacks_handle);
+    }
     block = 0;
     block_handle = 0;
     start_page = 0;
     start_handle = 0;
+    stacks = 0;
+    stacks_handle = 0;
+}
+
+/* The space an idle worker uses: the driver itself, because the workers run
+ * its C code and use its data. Made once and kept. */
+static int prepare_base(void)
+{
+    vc_u32 i;
+
+    if (base_ready) {
+        return 1;
+    }
+    if (!velcore_space_create(&velcore_base)) {
+        return 0;
+    }
+    for (i = 0; i < 4; i += 2) {
+        vc_u32 first = velcore_image[i] & 0xFFFFF000ul;
+        vc_u32 pages = ((velcore_image[i + 1] - 1) >> 12) - (first >> 12) + 1;
+
+        if (!velcore_space_mirror(&velcore_base, first, pages, SPACE_WRITE)) {
+            velcore_space_destroy(&velcore_base);
+            return 0;
+        }
+    }
+    base_ready = 1;
+    return 1;
+}
+
+/* Maps the locked block, for ring 0, but for the code page, which ring 3 may
+ * read, and the pages below the stacks. */
+static int map_block(struct velcore_space *space)
+{
+    vc_u32 i;
+
+    for (i = 0; i < block_pages; i++) {
+        vc_u32 in_worker = i - first_worker_page; /* large if before them */
+
+        if (i >= first_worker_page && in_worker % WORKER_PAGES == WORKER_GUARD) {
+            continue;
+        }
+        if (!velcore_space_map(space, (vc_u32)block + i * 4096, block_physical + i * 4096,
+                               i == PAGE_CODE ? SPACE_USER : SPACE_WRITE)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+int velcore_cores_attach(struct velcore_space *space)
+{
+    vc_u32 i;
+
+    if (!report.running) {
+        return 1;
+    }
+    if (!map_block(space)) {
+        return 0;
+    }
+    for (i = 0; i < report.count; i++) {
+        if (!velcore_space_mirror(space,
+                                  (vc_u32)stacks + (i * (WORKER_STACK_PAGES + 1) + 1) * 4096,
+                                  WORKER_STACK_PAGES, SPACE_WRITE | SPACE_USER)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+void velcore_cores_detach(struct velcore_space *space)
+{
+    vc_u32 i;
+
+    for (i = 0; block && i < block_pages; i++) {
+        velcore_space_unmap(space, (vc_u32)block + i * 4096);
+    }
+    for (i = 0; stacks && i < report.count * (WORKER_STACK_PAGES + 1); i++) {
+        velcore_space_unmap(space, (vc_u32)stacks + i * 4096);
+    }
+}
+
+static void describe_tss(struct velcore_shared *shared, vc_u32 entry,
+                         struct velcore_tss *tss)
+{
+    describe(shared->gdt[entry], (vc_u32)tss, sizeof *tss - 1, 0x008900ul);
+    tss->io_map = (vc_u32)sizeof *tss << 16; /* none: ring 3 has no port access */
+}
+
+static void set_gate(struct velcore_worker *w, vc_u32 vector, vc_u32 handler,
+                     vc_u32 type)
+{
+    w->idt[vector][0] = 0x80000ul | (handler & 0xFFFFul);
+    w->idt[vector][1] = (handler & 0xFFFF0000ul) | type;
+}
+
+/* Everything a worker's structure needs before its core starts. */
+static void prepare_worker(vc_u32 index)
+{
+    const vc_u32 *code = (const vc_u32 *)worker32_code;
+    vc_u32 at = (vc_u32)block + PAGE_CODE * 4096;
+    struct velcore_shared *shared = (struct velcore_shared *)(block + PAGE_SHARED * 4096);
+    struct velcore_worker *w = worker(index);
+    vc_u32 i;
+
+    clear(w, sizeof *w);
+    w->index = index;
+    w->state = VELCORE_WORKER_STARTING;
+    w->use_mwait = report.mwait;
+    w->shared = (vc_u32)shared;
+    w->start = start_physical;
+    w->base_cr3 = velcore_base.physical;
+    w->spin = choice.kind[index] == VC_KIND_CORE ? FIRST_SPIN : 0;
+    w->begin = velcore_worker_begin;
+    w->next = velcore_worker_next;
+    w->finish = velcore_worker_finish;
+    w->waiting = velcore_worker_waiting;
+    w->job_return = at + code[CODE_HEADER_USER_RETURN];
+    w->job_stack = (vc_u32)stacks + (index + 1) * (WORKER_STACK_PAGES + 1) * 4096 - 32;
+
+    w->tr = (8 + index * 2) * 8;
+    describe_tss(shared, 8 + index * 2, &w->tss);
+    w->tss.ss0 = 0x10;
+    w->tss.esp0 = (vc_u32)w + WORKER_PAGES * 4096;
+    describe_tss(shared, 9 + index * 2, &w->tss2);
+    w->tss2.cr3 = velcore_base.physical;
+    w->tss2.eip = at + code[CODE_HEADER_DOUBLE_FAULT];
+    w->tss2.eflags = 2;
+    w->tss2.ebx = (vc_u32)w;
+    w->tss2.esp = (vc_u32)w + 4096; /* unused end of the structure's page */
+    w->tss2.cs = 8;
+    w->tss2.ss = w->tss2.ds = w->tss2.es = 0x10;
+
+    for (i = 0; i < 32; i++) {
+        set_gate(w, i, at + (i == 2 ? code[2] : code[1] + i * 16), 0x8E00ul);
+    }
+    w->idt[8][0] = (w->tr + 8) << 16; /* a task gate */
+    w->idt[8][1] = 0x8500ul;
+    set_gate(w, VC_WORKER_INTERRUPT, at + code[CODE_HEADER_SERVICE], 0xEE00ul);
+    start->worker = (vc_u32)w;
+    start->idt_base = (vc_u32)w->idt;
 }
 
 static int prepare_memory(vc_u32 count)
 {
     const vc_u32 *code = (const vc_u32 *)worker32_code;
     struct velcore_shared *shared;
-    vc_u32 pages = PAGE_WORKERS + 1 + count * 2;
     vc_u32 code_linear;
-    vc_u32 i;
 
-    block = (vc_u8 *)velcore_allocate(pages, 0xFFFFFul, &block_physical, &block_handle);
+    if (!prepare_base()) {
+        return 0;
+    }
+    /* Up to three pages are lost to put the workers on a 16 KB boundary. */
+    block_pages = PAGE_WORKERS + WORKER_PAGES - 1 + count * WORKER_PAGES;
+    block = (vc_u8 *)velcore_allocate(block_pages, 0xFFFFFul, &block_physical, &block_handle);
     start_page = (vc_u8 *)velcore_allocate(1, 0x9Ful, &start_physical, &start_handle);
-    if (!block || !start_page || start_physical >= 0xA0000ul) {
+    stacks = (vc_u8 *)velcore_allocate_apart(count * (WORKER_STACK_PAGES + 1), &stacks_handle);
+    if (!block || !start_page || !stacks || start_physical >= 0xA0000ul) {
         release_memory();
         return 0;
     }
-    clear(block, pages * 4096);
+    clear(block, block_pages * 4096);
     clear(start_page, 4096);
-    /* A worker finds its structure from its stack pointer, so 8 KB aligned. */
     first_worker_page = PAGE_WORKERS;
-    if (((vc_u32)block + PAGE_WORKERS * 4096) & 4096) {
+    while (((vc_u32)block + first_worker_page * 4096) & (WORKER_PAGES * 4096 - 1)) {
         first_worker_page++;
     }
-    for (i = 0; i < pages; i++) {
-        if (!map_page((vc_u32)block + i * 4096, block_physical + i * 4096)) {
-            release_memory();
-            return 0;
-        }
-    }
-    if (!map_page(start_physical, start_physical)) {
+    if (!map_block(&velcore_base) ||
+        !velcore_space_map(&velcore_base, start_physical, start_physical, SPACE_WRITE)) {
         release_memory();
         return 0;
     }
@@ -404,12 +528,8 @@ static int prepare_memory(vc_u32 count)
     describe(shared->gdt[2], 0, 0xFFFFFul, 0xC09200ul);             /* data */
     describe(shared->gdt[3], start_physical, 0xFFFFul, 0x009A00ul); /* 16-bit */
     describe(shared->gdt[4], start_physical, 0xFFFFul, 0x009200ul);
-    for (i = 0; i < 32; i++) {
-        vc_u32 handler = code_linear + (i == 2 ? code[2] : code[1] + i * 16);
-
-        shared->idt[i][0] = 0x80000ul | (handler & 0xFFFFul);
-        shared->idt[i][1] = (handler & 0xFFFF0000ul) | 0x8E00ul;
-    }
+    describe(shared->gdt[5], 0, 0xFFFFFul, 0xC0FA00ul);             /* ring 3 code */
+    describe(shared->gdt[6], 0, 0xFFFFFul, 0xC0F200ul);             /* ring 3 data */
     shared->back16_offset = START_BACK16;
     shared->back16_selector = 0x18;
     note_settings(shared);
@@ -418,10 +538,9 @@ static int prepare_memory(vc_u32 count)
     start = (struct velcore_start *)(start_page + START_PARAMETERS);
     start->gdt_limit = sizeof shared->gdt - 1;
     start->gdt_base = (vc_u32)shared->gdt;
-    start->idt_limit = sizeof shared->idt - 1;
-    start->idt_base = (vc_u32)shared->idt;
-    start->cr3 = block_physical;
-    start->cr0 = 0x80010031ul; /* paging, write protect, FPU errors, protection */
+    start->idt_limit = 64 * 8 - 1;
+    start->cr3 = velcore_base.physical;
+    start->cr0 = 0x80010033ul; /* paging, write protect, FPU errors, FPU, protection */
     start->entry = code_linear + code[0];
     start->real_segment = (vc_u16)(start_physical >> 4);
     if (report.rom_halt) {
@@ -448,18 +567,18 @@ static int begin_core(vc_u32 apic_id, vc_u32 mode, vc_u32 wanted_stage,
     start->mode = mode;
     send_ipi(apic_id, IPI_INIT);
     wait_us(INIT_WAIT_US);
-    from = cycles();
+    from = velcore_cycles();
     send_ipi(apic_id, IPI_STARTUP | (start_physical >> 12));
     while (!passed(from, limit_us)) {
         if (mode ? start->parked != parked : start->stage >= wanted_stage) {
-            *took_us = (cycles() - from) / report.cycles_per_us;
+            *took_us = (velcore_cycles() - from) / report.cycles_per_us;
             return 1;
         }
         if (!second && start->stage == 0 && passed(from, SECOND_START_US)) {
             send_ipi(apic_id, IPI_STARTUP | (start_physical >> 12));
             second = 1;
         }
-        relax();
+        velcore_relax();
     }
     return 0;
 }
@@ -513,11 +632,7 @@ static vc_u32 start_cores(const struct velcore_start_request *request)
         clear(out, sizeof *out);
         out->apic_id = choice.apic_id[i];
         out->kind = choice.kind[i];
-        w->state = VELCORE_WORKER_STARTING;
-        w->use_mwait = report.mwait;
-        w->shared = (vc_u32)(block + PAGE_SHARED * 4096);
-        w->start = start_physical;
-        start->worker = (vc_u32)w;
+        prepare_worker(i);
         if (begin_core(choice.apic_id[i], 0, 3, limit_us, &out->start_us)) {
             report.running++;
             if (out->start_us > report.slowest_start_us) {
@@ -542,6 +657,7 @@ static vc_u32 start_cores(const struct velcore_start_request *request)
         release_memory();
         return VELCORE_NO_ANSWER;
     }
+    velcore_jobs_started();
     return VELCORE_OK;
 }
 
@@ -552,24 +668,27 @@ static void ask(vc_u32 index, vc_u32 command)
     struct velcore_worker *w = worker(index);
 
     w->command = command;
-    w->request++; /* this write wakes a worker in MWAIT */
-    if (!w->use_mwait) {
-        send_ipi(choice.apic_id[index], IPI_NMI);
+    if (w->use_mwait) {
+        w->request++; /* this write is enough */
+        return;
     }
+    w->nmis_sent++; /* before the request: see `stop` in worker32.asm */
+    w->request++;
+    send_ipi(choice.apic_id[index], IPI_NMI);
 }
 
 static int answered(vc_u32 index, vc_u32 limit_us, vc_u32 *took)
 {
     struct velcore_worker *w = worker(index);
-    vc_u32 from = cycles();
+    vc_u32 from = velcore_cycles();
 
     while (w->done != w->request) {
         if (w->state == VELCORE_WORKER_FAULTED || passed(from, limit_us)) {
             return 0;
         }
-        relax();
+        velcore_relax();
     }
-    *took = cycles() - from;
+    *took = velcore_cycles() - from;
     return 1;
 }
 
@@ -587,7 +706,7 @@ static void refresh_report(void)
         out->done = w->done;
         out->different = w->different;
         out->remaining = w->remaining;
-        if (w->state == VELCORE_WORKER_IDLE && w->done != w->request) {
+        if (w->state == VELCORE_WORKER_IDLE && (w->done != w->request || w->job)) {
             out->state = VELCORE_WORKER_BUSY;
         }
         out->vector = w->vector;
@@ -608,6 +727,7 @@ static vc_u32 stop_cores(void)
     if (!report.running) {
         return VELCORE_OK;
     }
+    velcore_jobs_stopping();
     report.parked = 0;
     report.forced = 0;
     for (i = 0; i < report.count; i++) {
@@ -623,9 +743,9 @@ static vc_u32 stop_cores(void)
         /* One that faulted or is still busy cannot hear a request. */
         if (w->state == VELCORE_WORKER_IDLE && w->done == w->request) {
             ask(i, COMMAND_STOP);
-            from = cycles();
+            from = velcore_cycles();
             while (start->parked == before && !passed(from, STOP_WAIT_US)) {
-                relax();
+                velcore_relax();
             }
         }
         if (start->parked == before) {
@@ -661,6 +781,137 @@ static vc_u32 stop_cores(void)
 }
 
 /* ---- called from velcore.asm ---- */
+
+vc_u32 velcore_cores_running(void)
+{
+    return report.running;
+}
+
+vc_u32 velcore_cores_count(void)
+{
+    return report.running ? report.count : 0;
+}
+
+struct velcore_worker *velcore_cores_worker(vc_u32 index)
+{
+    return worker(index);
+}
+
+vc_u32 velcore_cores_kind(vc_u32 index)
+{
+    return choice.kind[index];
+}
+
+/* Why there are no workers, or VELCORE_OK. */
+vc_u32 velcore_cores_reason(void)
+{
+    if (report.running) {
+        return VELCORE_OK;
+    }
+    return report.result == VELCORE_OK ? VELCORE_NOT_STARTED : report.result;
+}
+
+vc_u32 velcore_cores_mwait(void)
+{
+    return report.mwait;
+}
+
+vc_u32 velcore_cores_cycles_per_us(void)
+{
+    return report.cycles_per_us;
+}
+
+int velcore_cores_passed(vc_u32 from, vc_u32 us)
+{
+    return passed(from, us);
+}
+
+/* What a program may use on core 0. SSE only if Windows has switched it on. */
+vc_u32 velcore_cores_boot_features(void)
+{
+    vc_u32 features = 0;
+
+    if (discover() != VELCORE_OK) {
+        return 0;
+    }
+    if (processor.leaf1[3] & 0x800000ul) {
+        features |= VC_NEED_MMX;
+    }
+    if ((processor.leaf1[3] & 0x1000000ul) && (read_cr4() & 0x200ul)) {
+        features |= (processor.leaf1[3] & 0x2000000ul ? VC_NEED_SSE : 0) |
+                    (processor.leaf1[3] & 0x4000000ul ? VC_NEED_SSE2 : 0);
+    }
+    return features;
+}
+
+vc_u32 velcore_cores_start_default(void)
+{
+    static struct velcore_start_request usual = {
+        sizeof(struct velcore_start_request), VC_POLICY_CORES, VC_MAX_WORKERS, 0,
+        VELCORE_SLEEP_AUTO
+    };
+
+    if (!working) {
+        working = 1;
+        report.result = start_cores(&usual);
+        working = 0;
+    }
+    return report.result;
+}
+
+void velcore_cores_nudge(vc_u32 index)
+{
+    worker(index)->nmis_sent++;
+    send_ipi(choice.apic_id[index], IPI_NMI);
+}
+
+void velcore_cores_job_added(void)
+{
+    struct velcore_shared *shared = (struct velcore_shared *)(block + PAGE_SHARED * 4096);
+    vc_u32 i;
+
+    shared->work++;
+    /* A worker that is awake looks again before it sleeps. Otherwise wake one,
+     * and mark it, so that the next job wakes another. Mark first: the worker
+     * must set it again after it has looked. */
+    for (i = 0; i < report.count; i++) {
+        struct velcore_worker *w = worker(i);
+
+        if (w->state == VELCORE_WORKER_IDLE && exchange(&w->asleep, 0)) {
+            w->bell++;
+            if (!w->use_mwait) {
+                velcore_cores_nudge(i);
+            }
+            return;
+        }
+    }
+}
+
+void velcore_cores_halt(vc_u32 index)
+{
+    send_ipi(choice.apic_id[index], IPI_INIT);
+    wait_us(100);
+}
+
+int velcore_cores_restart(vc_u32 index)
+{
+    vc_u32 took;
+    int done;
+
+    if (working || !report.running) {
+        return 0;
+    }
+    working = 1;
+    velcore_cores_halt(index); /* what it uses is about to be cleared */
+    prepare_worker(index);
+    done = begin_core(choice.apic_id[index], 0, 3, DEFAULT_WAIT_US, &took);
+    if (!done) {
+        worker(index)->state = VELCORE_WORKER_FAULTED;
+        send_ipi(choice.apic_id[index], IPI_INIT);
+    }
+    working = 0;
+    return done;
+}
 
 void __cdecl velcore_cores_stop(void)
 {
@@ -709,13 +960,13 @@ static vc_u32 control(vc_u32 code, const vc_u32 *in, vc_u32 in_bytes, vc_u32 *ou
         ping->cycles = 0;
         {
             vc_u32 index = in[0];
-            vc_u32 from = cycles();
+            vc_u32 from = velcore_cycles();
             vc_u32 took;
 
             ask(index, COMMAND_PING);
             ping->result = (vc_u32)answered(index, PING_WAIT_US, &took);
             if (ping->result) {
-                ping->cycles = cycles() - from;
+                ping->cycles = velcore_cycles() - from;
                 took = ping->cycles / report.cycles_per_us;
                 if (took > report.slowest_ping_us) {
                     report.slowest_ping_us = took;
@@ -741,11 +992,13 @@ vc_u32 __cdecl velcore_cores_control(vc_u32 code, const vc_u32 *in, vc_u32 in_by
 {
     vc_u32 error;
 
-    if (working) {
-        return 170; /* ERROR_BUSY */
+    velcore_enter();
+    error = 170; /* ERROR_BUSY */
+    if (!working) { /* a worker may be being restarted */
+        working = 1;
+        error = control(code, in, in_bytes, out, out_bytes, returned);
+        working = 0;
     }
-    working = 1;
-    error = control(code, in, in_bytes, out, out_bytes, returned);
-    working = 0;
+    velcore_leave();
     return error;
 }

@@ -26,7 +26,10 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
   It takes several minutes.
 - `./scripts/run-qemu-matrix.ps1 -Cores` runs our own start, wake and stop tests in
   every processor layout. Run it after changing `src/worker`, `src/vxd/cores.c` or
-  `src/common`. `run-cores.ps1` runs them in a guest that is already up. Add each
+  `src/common`. `run-cores.ps1` runs them in a guest that is already up.
+- `./scripts/run-qemu-matrix.ps1 -Jobs` does the same for jobs and core threads. Run it
+  after changing the driver, the workers or `src/lib`. `run-jobs.ps1` runs them in a guest
+  that is already up, and `run-soak.ps1` compares results for an hour while Windows pages. Add each
   new gate here as it is created.
 
 Never report a change as working because the code looks right. Either a check

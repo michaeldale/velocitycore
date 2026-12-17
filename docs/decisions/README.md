@@ -17,6 +17,8 @@ Date: YYYY-MM-DD
 ## Consequences
 ```
 
+- [2026-12-17 Programs and drivers can run jobs and core threads on other cores, and bad
+  code is contained](2026-12-17-phase2-jobs.md)
 - [2026-12-17 Our own driver starts, sleeps, wakes and stops cores, and parks them in
   the BIOS](2026-12-17-phase1-start-sleep-stop.md)
 - [2026-12-17 Extra cores start in QEMU and VMware, but the MP table can leave cores

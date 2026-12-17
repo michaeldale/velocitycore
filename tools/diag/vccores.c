@@ -207,6 +207,17 @@ static int break_one(vc_u32 how)
     return passed;
 }
 
+/* Loads a VxD that is beside this program. By full path, because Windows
+ * otherwise takes an older one it finds in its SYSTEM folder. */
+static HANDLE load_vxd(const char *name)
+{
+    char path[MAX_PATH + 24] = "\\\\.\\";
+
+    GetModuleFileName(NULL, path + 4, MAX_PATH);
+    strcpy(strrchr(path, '\\') + 1, name);
+    return CreateFile(path, 0, 0, NULL, 0, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+}
+
 int main(int argc, char **argv)
 {
     const char *action = "";
@@ -237,9 +248,11 @@ int main(int argc, char **argv)
         }
     }
     driver = CreateFile("\\\\.\\VELCORE", 0, 0, NULL, 0, 0, NULL);
+    if (driver != INVALID_HANDLE_VALUE && load) {
+        printf("A driver is loaded already; using that, not the one here.\n");
+    }
     if (driver == INVALID_HANDLE_VALUE && load) {
-        driver = CreateFile("\\\\.\\VELCORE.VXD", 0, 0, NULL, 0,
-                            FILE_FLAG_DELETE_ON_CLOSE, NULL);
+        driver = load_vxd("VELCORE.VXD");
     }
     if (driver == INVALID_HANDLE_VALUE) {
         printf("VELCORE is not loaded (error %lu)\n", GetLastError());

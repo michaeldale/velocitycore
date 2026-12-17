@@ -79,11 +79,15 @@ function Build-Driver([string]$Name, [string]$Source, [string[]]$Objects) {
         "-nologo", "-omf", "-DIS_32", "-W2", "-c", "-Cx", "-DMASM6", "-Sg",
         "-I$ddkInclude", "-I$work", "-Fo$object", (Join-Path $repoRoot $Source)
     )
+    foreach ($mark in "begin", "end") {
+        Invoke-Tool "Assembling $mark" $assembler @("-nologo", "-c", "-Cx",
+            "-Fo$(Join-Path $work "$mark.obj")", (Join-Path $repoRoot "src\vxd\$mark.asm"))
+    }
     $lines = @("format windows vxd dynamic", "name '$(Join-Path $Output "$Name.VXD")'",
         "option quiet", "option map='$(Join-Path $work "$Name.map")'", "option nodefaultlibs",
         "option description 'VelocityCore $Version $buildId'", "export ${Name}_DDB",
         "segment type code preload nondiscardable", "segment type data preload nondiscardable")
-    $lines += @($object) + $Objects | ForEach-Object { "file '$_'" }
+    $lines += @($object, (Join-Path $work "begin.obj")) + $Objects + (Join-Path $work "end.obj") | ForEach-Object { "file '$_'" }
     Set-Content -LiteralPath (Join-Path $work "$Name.lnk") -Encoding Ascii -Value $lines
     Invoke-Tool "Linking $Name" "$watcom\binnt64\wlink.exe" @("@$Name.lnk")
 
@@ -124,11 +128,13 @@ function Build-Vxd([string]$Name, [string]$Source) {
     )
 }
 
-function Build-Program([string]$Name, [string]$System, [string]$Folder, [string[]]$Sources) {
+function Build-Program([string]$Name, [string]$System, [string]$Folder, [string[]]$Sources, [string[]]$Options = @(), [string]$Library) {
     $arguments = @("-zq", "-wx", "-we", "-bt=nt", "-l=$System", "-5r",
         "-i=$(Join-Path $repoRoot 'include')", "-dVC_BUILD_ID=`"$buildId`"",
         "-fe=$(Join-Path $Folder "$Name.EXE")")
+    $arguments += $Options
     $arguments += $Sources | ForEach-Object { Join-Path $repoRoot $_ }
+    if ($Library) { $arguments += $Library }
     Invoke-Tool "Compiling $Name" "$watcom\binnt64\wcl386.exe" $arguments
 }
 
@@ -138,6 +144,9 @@ if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
 Build-Program "test_select" "nt" $work @("tests\host\test_select.c", "src\common\select.c", "src\common\topology.c")
 & (Join-Path $work "test_select.EXE")
 if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
+Build-Program "test_rules" "nt" $work @("tests\host\test_rules.c", "src\common\rules.c")
+& (Join-Path $work "test_rules.EXE")
+if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
 
 Set-Content -LiteralPath (Join-Path $work "VCBUILD.INC") -Encoding Ascii -Value @(
     "velcore_build_text db `"VelocityCore $Version $buildId`", 0"
@@ -145,12 +154,25 @@ Set-Content -LiteralPath (Join-Path $work "VCBUILD.INC") -Encoding Ascii -Value 
     "VELCORE_VERSION equ $(($number.Major -shl 16) + ($number.Minor -shl 8) + $number.Build)"
 )
 Set-Content -LiteralPath (Join-Path $work "blobs.h") -Encoding Ascii -Value (@(Convert-Blob "start16") + @(Convert-Blob "worker32"))
-$driverObjects = "src\vxd\cores.c", "src\common\select.c", "src\common\topology.c" | ForEach-Object { Build-DriverC $_ }
+$driverObjects = "src\vxd\cores.c", "src\vxd\space.c", "src\vxd\jobs.c", "src\common\select.c", "src\common\topology.c",
+    "src\common\rules.c" | ForEach-Object { Build-DriverC $_ }
 Build-Driver "VELCORE" "src\vxd\velcore.asm" $driverObjects
+$testObject = Build-DriverC "tools\diag\vctestd.c"
+Build-Driver "VCTESTD" "tools\diag\vctestd.asm" @($testObject)
 Build-Vxd "VCSURVEY" "tools\diag\vcsurvey.asm"
 # nt_win: no console window, which some display drivers handle badly. VCSTAT
 # prints, so it is a console program.
 Build-Program "VCSURVEY" "nt_win" $Output @("tools\diag\vcsurvey.c", "src\common\topology.c")
+# The library uses no C runtime and no stack checks, so any program can link it.
+$libraryObject = Join-Path $work "lib_velcore.obj"
+$library = Join-Path $Output "velcore.lib"
+Invoke-Tool "Compiling the library" "$watcom\binnt64\wcc386.exe" @(
+    "-zq", "-wx", "-we", "-bt=nt", "-s", "-zl", "-zls", "-5s", "-oxs",
+    "-i=$(Join-Path $repoRoot 'include')", "-fo=$libraryObject", (Join-Path $repoRoot "src\lib\velcore.c"))
+if (Test-Path -LiteralPath $library) { Remove-Item -LiteralPath $library }
+Invoke-Tool "Making velcore.lib" "$watcom\binnt64\wlib.exe" @("-q", "-n", "-b", $library, "+$libraryObject")
+# -s: a stack check reads FS, which a worker does not have.
+Build-Program "VCTEST" "nt" $Output @("tools\diag\vctest.c") @("-s") $library
 Build-Program "VCSTAT" "nt" $Output @("tools\diag\vcstat.c")
 Build-Program "VCCORES" "nt" $Output @("tools\diag\vccores.c")
 Build-Program "VCSETUP" "nt_win" $Output @("tools\setup\vcsetup.c")

@@ -4,12 +4,13 @@ A driver for Windows 9x that lets programs and other drivers use the CPU cores
 Windows leaves idle.
 
 Windows 95, 98 and Me run on one core, however many the machine has.
-VelocityCore will start the others and run code written for it on them. Windows
+VelocityCore starts the others and runs code written for it on them. Windows
 itself stays on its one core and is not changed.
 
 ## Current version: 0.1.0, in development
 
-There is no driver to download yet. What exists is the
+There is no driver to download yet. It runs jobs on the other cores in virtual
+machines, and has not run on a real one. The design is in the
 [plan](docs/plans/multi-core-driver.md). See [STATUS.md](docs/STATUS.md) for what
 has been built and tested, and the [changelog](CHANGELOG.md) for changes.
 

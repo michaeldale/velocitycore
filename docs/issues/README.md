@@ -20,7 +20,8 @@ Filed: YYYY-MM-DD. Found in: <version and build ID>, <VM or machine>.
 
 ## Open
 
-None.
+- [2026-12-17 A shutdown with a core in use once stopped at the
+  desktop](2026-12-17-shutdown-stopped-at-desktop.md)
 
 ## Closed
 

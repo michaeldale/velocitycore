@@ -6,6 +6,8 @@ param(
     [switch]$SurveyOnly,
     # Run our own driver's start and stop tests instead of Glidulator's.
     [switch]$Cores,
+    # Run the job and core thread tests instead.
+    [switch]$Jobs,
     [int]$Cycles = 1000
 )
 
@@ -44,6 +46,12 @@ foreach ($layout in $layouts) {
     if ($ready) {
         Start-Sleep -Seconds 4
         $folder = Join-Path $repoRoot "build\results\qemu-$($layout.Name)"
+        if ($Jobs) {
+            & (Join-Path $PSScriptRoot "run-jobs.ps1")
+            & $guest stop | Out-Null
+            Start-Sleep -Seconds 3
+            continue
+        }
         if ($Cores) {
             $tests = @("", "/break", "/cycles $Cycles")
             if ($layout.Cores -eq 0) { $tests = @("") } # expected: nothing to start

@@ -16,8 +16,12 @@ it was not tested.
   `scripts/check-tree.ps1`.
 - [Design and phases](docs/plans/multi-core-driver.md) written.
 - `VELCORE.VXD` starts, sleeps, wakes and stops the other cores when the test tool
-  `VCCORES.EXE` asks. It runs no jobs yet. Tested on Windows 98 SE in QEMU and
+  `VCCORES.EXE` asks. Tested on Windows 98 SE in QEMU and
   VMware.
+- Programs and VxDs can run jobs and core threads on the other cores, through
+  `velcore.h` and `velcore.lib` (Open Watcom) or the driver's table. With no driver or
+  no spare core the same calls run on core 0. `VCTEST.EXE` tests it all. Tested on
+  Windows 98 SE in QEMU and VMware. The interface is not final.
 - `VELCORE.VXD` installs as a system device.
   `VCSETUP.EXE` installs and removes it silently. Tested on Windows 98 SE in VMware.
 - `VCSURVEY.EXE` reports the processors, APIC, memory types, and SSE and AVX support

@@ -6,7 +6,7 @@
 
 /*
  * What the test tool asks VELCORE.VXD about starting and stopping cores. Not
- * the programming interface; that comes with Phase 2.
+ * the programming interface; that is velcore.h.
  */
 
 #define VELCORE_DIOC_CORES_START 16 /* in: velcore_start_request */
@@ -25,8 +25,9 @@
 #define VELCORE_NO_APIC 4ul       /* it could not be switched on */
 #define VELCORE_NO_MEMORY 5ul
 #define VELCORE_NO_ANSWER 6ul     /* there were cores to start, none did */
-#define VELCORE_NOT_PARKED 7ul    /* stopped, but its memory must be kept */
+#define VELCORE_NOT_PARKED 7ul    /* a core did not confirm that it stopped */
 #define VELCORE_BUSY 8ul
+#define VELCORE_NOT_STARTED 9ul
 
 #define VELCORE_SLEEP_AUTO 0ul  /* MWAIT if it works, else HLT */
 #define VELCORE_SLEEP_HALT 1ul
