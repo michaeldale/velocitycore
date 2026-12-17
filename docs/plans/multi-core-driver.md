@@ -509,9 +509,27 @@ after it. So does one line in Velocity9x's log: driver version, extra cores runn
 there are none. Add it when testers get VelocityCore or when the trial starts, whichever is first. It only
 looks, and must not start the cores.
 
+*Trial begun, 17 Dec 2026, in a VM:* a worker runs code in Velocity9x's HAL and writes video memory. It stopped at a
+[lock-up in VelocityCore](../issues/2026-12-17-first-use-deadlock.md), now fixed. It asks for these before the
+interface is frozen, none of them done yet:
+- name the parts of a module to register, and not all of it;
+- have `vcThreadStart` refuse when there is no worker, if asked;
+- wait until a core thread has caught up;
+- free `vcAlloc` memory in `vcClose` when there is no driver (now it leaks), and say in `velcore.h` what `vcClose` frees;
+- say in `velcore.h` how to learn why `vcRegister` or `vcAlloc` failed.
+
 **Phase 5: hyperthreading on the Atom.**
 The same client plus an OpenGL lighting test on the netbook, worker on and off, measuring whole
 frame time. Set `Auto` from the result. `VCDEMO` alone gained 1.66 times (17 Dec 2026). Repeat on a 2-core HT machine.
+
+**Other programs, parked (Michael, 17 Dec 2026).**
+Looked for maintained Windows 9x programs that could use this. From their web pages; nothing was built or tried.
+
+- *Best fit:* MPlayer (colour conversion and scaling by rows, then decoding) and mesa9x (software OpenGL, already
+  multithreaded, but it makes code as it runs).
+- *In part:* DOSBox-X, for scaling and its Voodoo drawing. Browsers such as RetroZilla, for decoding pictures.
+- *Little gain:* encryption, so SSH clients and HTTPS. The network is far slower. Estimated, not measured.
+- *First needed:* a MinGW library, and a licence that GPL programs can link with. mesa9x is by the author of smp.vxd.
 
 **Phase 6: release.**
 SDK with two samples, documentation, public repository, then offer adapters to other projects.

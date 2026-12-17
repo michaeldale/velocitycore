@@ -56,7 +56,8 @@ From reading their source and documents on 2026-12-17:
 | Question | Answered in |
 |---|---|
 | Do cores come back after a real sleep? Tried only in VMware. | Hardware gate, with somebody at the PC |
-| Is anything missing in the interface for Velocity9x? Then freeze version 1. | Velocity9x trial |
+| Is anything missing in the interface for Velocity9x? Its trial asked for five things, see the plan. Then freeze version 1. | Velocity9x trial |
+| Does the Velocity9x trial pass with the [deadlock](issues/2026-12-17-first-use-deadlock.md) fixed? | Velocity9x trial |
 | Does it all hold with KernelEx installed? | Before testers use it |
 | A MinGW version of the library | Before release |
 | Can a driver hear of a finished job sooner than 20 ms? | When a driver needs it |

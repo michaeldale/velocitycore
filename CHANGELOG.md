@@ -43,6 +43,9 @@ it was not tested.
 - Setup replaces another build with the same version number. Tested on the i5-4570 and in QEMU.
 - `VCDEMO.EXE` shows a steady figure. Tested on the i5-4570 and the netbook.
 - Second real machine: an Atom N280 netbook, with its hyperthread switched on in the panel.
+- Opening VelocityCore, or registering memory, could lock up Windows if another program was
+  loading at that moment. Found by the Velocity9x trial. Fixed: 10 restarts in VMware without
+  a lock-up, where most had locked before. [Record](docs/issues/2026-12-17-first-use-deadlock.md)
 - x87 errors are always masked in jobs. On the Atom, Windows took an error in a job for one of
   whatever program was running, and ended that. Tested on the netbook, the i5-4570, in QEMU
   and in VMware.

@@ -25,4 +25,5 @@ Filed: YYYY-MM-DD. Found in: <version and build ID>, <VM or machine>.
 
 ## Closed
 
-None.
+- [2026-12-17 Windows can lock up when a program opens VelocityCore while others are
+  loading](2026-12-17-first-use-deadlock.md)

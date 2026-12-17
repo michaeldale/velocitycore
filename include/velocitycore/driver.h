@@ -119,6 +119,7 @@ struct vc_driver_table {
     vc_u32(__cdecl *alloc)(vc_u32 client, vc_u32 bytes, vc_u32 flags,
                            void **address, vc_u32 *physical);
     vc_u32(__cdecl *free)(vc_u32 client, void *address);
+    /* 21, ERROR_NOT_READY: a page is not in memory. Touch it and ask again. */
     vc_u32(__cdecl *register_memory)(vc_u32 client, void *address, vc_u32 bytes);
     vc_u32(__cdecl *unregister_memory)(vc_u32 client, void *address);
     /* The result, as vcSubmit. Sets submit->slot if it was VC_ANY_SLOT. */

@@ -25,6 +25,7 @@
 #define HELD_MS 6000ul /* the library gives up after 5 seconds */
 
 #define ERROR_NOT_ENOUGH_MEMORY 8
+#define ERROR_NOT_READY 21
 #define ERROR_INVALID_PARAMETER 87
 #define ERROR_INSUFFICIENT_BUFFER 122
 #define ERROR_BUSY 170
@@ -905,6 +906,36 @@ static void unmap_region(struct client *client, vc_u32 index)
     }
 }
 
+/*
+ * Locks pages that are in memory. 0: one is not, and nothing is locked.
+ *
+ * _LinPageLock must never have to fetch a page. It holds VMM's memory lock and
+ * then wants the lock under which VWIN32 reads program files. A thread that
+ * touches a missing page takes the two the other way round, so both can wait for
+ * ever, and Windows with them. Seen in VMware soon after a start, when other
+ * programs were still loading: docs/issues/2026-12-17-first-use-deadlock.md
+ */
+static int lock_present(vc_u32 first, vc_u32 pages, vc_u32 *locked)
+{
+    vc_u32 done;
+    vc_u32 entry;
+    int present = 1;
+
+    *locked = 1;
+    for (done = 0; done < pages; done++) {
+        entry = 0;
+        present = velcore_page_entries(first + done, 1, &entry) && (entry & 1);
+        if (!present || !velcore_lock_pages(first + done, 1)) {
+            *locked = 0;
+            break;
+        }
+    }
+    if (!*locked && done) {
+        velcore_unlock_pages(first, done);
+    }
+    return present;
+}
+
 static vc_u32 register_region(struct client *client, vc_u32 address, vc_u32 bytes)
 {
     vc_u32 first;
@@ -923,7 +954,10 @@ static vc_u32 register_region(struct client *client, vc_u32 address, vc_u32 byte
     if (index == MAX_REGIONS) {
         return ERROR_NOT_ENOUGH_MEMORY;
     }
-    locked = place == VC_RANGE_OK && velcore_lock_pages(first, pages) != 0;
+    locked = 0;
+    if (place == VC_RANGE_OK && !lock_present(first, pages, &locked)) {
+        return ERROR_NOT_READY; /* the program touches it, and asks again */
+    }
     client->region[index].address = address;
     client->region[index].first_page = first;
     client->region[index].pages = pages;

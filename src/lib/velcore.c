@@ -168,13 +168,44 @@ static int is_windows(void *base)
     return has_word(path, "\\kernelex\\");
 }
 
+/* A read the compiler must not leave out. */
+extern void touch(vc_u32 at);
+#pragma aux touch = "mov al, [ecx]" parm [ecx] modify [eax];
+
+/* Has Windows fetch the pages that are not in memory. The driver must not: see
+ * lock_present in jobs.c. */
+static void fetch(vc_u32 address, vc_u32 bytes)
+{
+    MEMORY_BASIC_INFORMATION m;
+    vc_u32 last = address + (bytes - 1);
+    vc_u32 at = address & ~4095ul;
+
+    while (at <= last && at < 0xC0000000ul && VirtualQuery((void *)at, &m, sizeof m) &&
+           m.RegionSize) {
+        vc_u32 end = (vc_u32)m.BaseAddress + (m.RegionSize - 1);
+
+        if (m.State == MEM_COMMIT && !(m.Protect & (PAGE_NOACCESS | PAGE_GUARD))) {
+            for (; at <= end && at <= last; at += 4096) {
+                touch(at);
+            }
+        }
+        at = end + 1;
+    }
+}
+
 static int register_range(VC_CLIENT *client, vc_u32 address, vc_u32 bytes)
 {
     vc_u32 in[2];
+    DWORD error;
+    int tries = 0;
 
     in[0] = address;
     in[1] = bytes;
-    return ask(client, VC_DIOC_REGISTER, in, sizeof in, NULL, 0) == 0;
+    do { /* Windows can take a page away again in between */
+        fetch(address, bytes);
+        error = ask(client, VC_DIOC_REGISTER, in, sizeof in, NULL, 0);
+    } while (error == ERROR_NOT_READY && ++tries < 10);
+    return error == 0;
 }
 
 /* Registers the module this code is linked into: its code, data and constants. */
