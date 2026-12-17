@@ -381,6 +381,20 @@ vcClose(vc);
   from Windows' own performance counters.
 - No message boxes during boot.
 
+**Updates and reports, later (Michael, 17 Dec 2026).** Two buttons in the panel, as Velocity9x has:
+
+- *Check for updates*: asks michaeldale.com.au, shows the new version, downloads the zip, checks it and runs
+  its `VCSETUP.EXE`. Setup already updates safely and refuses an older version.
+- *Send report*: sends `VCREPORT.TXT` and shows a code to quote.
+- Only when pressed. No background checks and nothing sent unasked.
+- The download is plain HTTP, so an Ed25519 signature protects it, not the connection. Suggested: a key of
+  our own, not Velocity9x's. Michael makes and keeps it, outside the repository.
+- Reuse Velocity9x's code for the protocol, signature, hashes and unzipping (`include/velocity9x/update_proto.h`,
+  `src/common/`, `tools/diag/update_win32.c`; plan in its
+  `docs/plans/optional-update-checker-and-auto-updater.md`). The INF part is not needed.
+- Build and test against a local server first. The entry on the live server needs Michael's OK.
+- Wanted before the first outside tester. A version without it has to be updated by hand once.
+
 ## 7. First users
 
 Ordered by how soon they would prove something:
@@ -478,6 +492,7 @@ i5-4570 and FX-6300, with core 0 left unchanged.
 **Phase 3: install and manage.**
 INF, `SETUP.EXE`, `VCPANEL.EXE`, report file, upgrade and downgrade tests, on 98 SE. Me and 95 follow
 after the first release.
+*Still to come:* the update check and report buttons, see section 6, before the first outside tester.
 *Done when:* a tester can install, run the test, send a report and remove it without help.
 *Built, 17 Dec 2026, passed in VMs:* [record](../decisions/2026-12-17-phase3-setup-and-panel.md). No tester has tried it.
 
@@ -512,6 +527,7 @@ SDK with two samples, documentation, public repository, then offer adapters to o
 | 8 | SSE and AVX | Wanted in Velocity9x later, as an option. Allow for it in the interface from version 1, see 4.7. |
 | 9 | Network driver or TCP stack | Possible later. Allow for it in the interface, see 4.8. Do not copy Linux code. |
 | 10 | VelocityCore in the next Velocity9x release? | No, not even in the log. Parked, see Phase 4. |
+| 11 | Updates from michaeldale.com.au | Yes, later: before the first outside tester. See section 6. |
 
 ## 12. Related
 

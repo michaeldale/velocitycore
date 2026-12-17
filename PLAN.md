@@ -12,13 +12,14 @@ tracks progress only.
 | 1 | Start, sleep and stop cores | VMs | Done 2026-12-17: [record](docs/decisions/2026-12-17-phase1-start-sleep-stop.md). |
 | 2 | Jobs, core threads, memory, faults, library, self-test | VMs | Done 2026-12-17: [record](docs/decisions/2026-12-17-phase2-jobs.md). Not run with KernelEx. No MinGW library yet. |
 | Gate | Repeat 1 and 2 on real machines and measure the cost of handing over work | Real machines, needs Michael's OK | Not started |
-| 3 | Installer, control panel, tester report | 98 SE | Built and passed in VMs 2026-12-17: [record](docs/decisions/2026-12-17-phase3-setup-and-panel.md). [Package](docs/decisions/2026-12-17-tester-package.md) ready. Not tried by a tester. |
+| 3 | Installer, control panel, tester report | 98 SE | Built and passed in VMs 2026-12-17: [record](docs/decisions/2026-12-17-phase3-setup-and-panel.md). [Package](docs/decisions/2026-12-17-tester-package.md) ready. Not tried by a tester. Update check and report button: later, before the first outside tester. |
 | 4 | Velocity9x software Direct3D as the first client. Stop here if there is no clear gain. | Real machines | Parked until after the next Velocity9x release |
 | 5 | Hyperthreading on the Atom netbook | Real machines | Not started |
 | 6 | Release with SDK and samples | | Not started |
 
 ## Still to decide
 
+- Signing key for updates, and the entry on the update server
 - When to [freeze interface version 1](docs/decisions/2026-12-17-interface-version-1.md): after the Velocity9x trial
 - Licence, before the first public release
 - Whether to contact the smp.vxd and Glidulator authors, due for review now that Phase 0 is done
