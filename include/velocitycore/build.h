@@ -17,6 +17,8 @@
 #define VC_VERSION_MAJOR 0
 #define VC_VERSION_MINOR 1
 #define VC_VERSION_PATCH 0
+#ifndef VC_VERSION_STRING /* build.ps1 -Version gives another, for update tests */
 #define VC_VERSION_STRING "0.1.0"
+#endif
 
 #endif

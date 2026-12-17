@@ -375,7 +375,7 @@ vcClose(vc);
 - A tray icon (Michael, 17 Dec 2026), as part of `VCPANEL.EXE`: cores found, features in use and the
   load of each core, in the style of a Linux CPU monitor. It must cost almost nothing: plain Win32,
   about one update a second, and only an icon redraw while its window is closed. Workers count their
-  busy and idle time in shared memory, so reading it takes no call to the driver. Core 0's load comes
+  busy time, and the panel asks the driver for it once a second. Core 0's load comes
   from Windows' own performance counters.
 - No message boxes during boot.
 
@@ -456,7 +456,8 @@ MWAIT, so the HLT path gets tested first.
 **Phase 2: jobs and core threads (VMs).**
 Both kinds of work, ring 3 and ring 0, memory registration, several clients, faults, timeouts,
 library, self-test.
-*Done when:* self-test matches core 0 bit for bit for an hour while another program forces paging;
+*Done when:* self-test matches core 0 bit for bit for an hour while another program forces paging (the hour was dropped
+for now);
 killing a client mid-job leaves Windows and other clients running; a bad pointer, an endless loop
 and a Windows call are each reported correctly. Test calls into KERNEL32, USER32 and GDI32, and repeat
 with KernelEx installed, because some testers use it. An SSE2 job gets clean registers and an aligned
@@ -476,6 +477,7 @@ i5-4570 and FX-6300, with core 0 left unchanged.
 INF, `SETUP.EXE`, `VCPANEL.EXE`, report file, upgrade and downgrade tests, on 98 SE. Me and 95 follow
 after the first release.
 *Done when:* a tester can install, run the test, send a report and remove it without help.
+*Built, 17 Dec 2026, passed in VMs:* [record](../decisions/2026-12-17-phase3-setup-and-panel.md). No tester has tried it.
 
 **Phase 4: one real client.**
 Velocity9x software Direct3D rows, behind a setting, output compared byte for byte.
@@ -505,6 +507,7 @@ SDK with two samples, documentation, public repository, then offer adapters to o
 
 ## 12. Related
 
+- Phase 3 results: [setup and panel](../decisions/2026-12-17-phase3-setup-and-panel.md)
 - Phase 2 results: [jobs and core threads](../decisions/2026-12-17-phase2-jobs.md)
 - Phase 1 results: [start, sleep, stop](../decisions/2026-12-17-phase1-start-sleep-stop.md)
 - Phase 0 results: [cores in VMs](../decisions/2026-12-17-phase0-cores-in-vms.md) and

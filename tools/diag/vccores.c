@@ -23,7 +23,8 @@ static struct velcore_cores_report report;
 static const char *const results[] = {
     "ok", "no CPUID, MSRs or time-stamp counter", "only one core",
     "x2APIC mode is not supported", "the local APIC could not be switched on",
-    "no memory", "no core answered", "a core could not be parked", "busy"
+    "no memory", "no core answered", "a core could not be parked", "busy", "not started",
+    "switched off"
 };
 static const char *const sources[] = { "no table", "ACPI table", "MP table",
                                        "trying the IDs no table lists" };
@@ -130,7 +131,7 @@ static int cycle(vc_u32 count)
         }
         if (result != VELCORE_OK || running != wanted) {
             printf("Cycle %lu: start gave \"%s\", %lu of %lu running\n", i,
-                   results[result % 9], running, wanted);
+                   results[result % 11], running, wanted);
             show();
             return 0;
         }
@@ -145,7 +146,7 @@ static int cycle(vc_u32 count)
         forced += report.forced;
         if (result != VELCORE_OK || report.parked != wanted || report.running) {
             printf("Cycle %lu: stop gave \"%s\", %lu of %lu parked\n", i,
-                   results[result % 9], report.parked, wanted);
+                   results[result % 11], report.parked, wanted);
             return 0;
         }
         if (i % 100 == 0) {
@@ -168,7 +169,7 @@ static int break_one(vc_u32 how)
     int passed = 1;
 
     if (result != VELCORE_OK) {
-        printf("Start: %s\n", results[result % 9]);
+        printf("Start: %s\n", results[result % 11]);
         return 0;
     }
     what[0] = report.count - 1;
@@ -191,14 +192,14 @@ static int break_one(vc_u32 how)
         passed = 0;
     }
     result = stop();
-    printf("Stop: %s, %lu parked, %lu by force\n", results[result % 9], report.parked,
+    printf("Stop: %s, %lu parked, %lu by force\n", results[result % 11], report.parked,
            report.forced);
     if (result != VELCORE_OK || report.forced != 1) {
         passed = 0;
     }
     result = start();
     if (result != VELCORE_OK || ping_all(10)) {
-        printf("The workers did not come back: %s\n", results[result % 9]);
+        printf("The workers did not come back: %s\n", results[result % 11]);
         passed = 0;
     }
     if (stop() != VELCORE_OK || report.forced) {
@@ -260,7 +261,7 @@ int main(int argc, char **argv)
     }
     if (stricmp(action, "/stop") == 0) {
         result = stop();
-        printf("Stop: %s, %lu parked\n", results[result % 9], report.parked);
+        printf("Stop: %s, %lu parked\n", results[result % 11], report.parked);
         return result != VELCORE_OK;
     }
     if (cycles) {
@@ -271,7 +272,7 @@ int main(int argc, char **argv)
         vc_u32 missed;
 
         result = start();
-        printf("Start: %s\n", results[result % 9]);
+        printf("Start: %s\n", results[result % 11]);
         show();
         if (result == VELCORE_ONE_CORE) {
             return 3;
@@ -289,7 +290,7 @@ int main(int argc, char **argv)
             printf("Left running\n");
         } else {
             result = stop();
-            printf("Stop: %s, %lu parked, %lu by force\n", results[result % 9],
+            printf("Stop: %s, %lu parked, %lu by force\n", results[result % 11],
                    report.parked, report.forced);
             passed = passed && result == VELCORE_OK && report.forced == 0;
         }

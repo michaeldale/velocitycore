@@ -1,7 +1,7 @@
 #ifndef VELCORE_CORES_H
 #define VELCORE_CORES_H
 
-#include "velocitycore/driver.h"
+#include "velocitycore/panel.h"
 #include "velocitycore/phase1.h"
 
 /* Memory shared with the code in src\worker. Keep both in step. */
@@ -165,6 +165,8 @@ extern void __cdecl velcore_leave(void);
 extern vc_u32 __cdecl velcore_tick_after(vc_u32 ms);
 extern void __cdecl velcore_tick_cancel(vc_u32 handle);
 extern vc_u32 __cdecl velcore_version(void);
+/* A doubleword from the settings key, or 0. */
+extern vc_u32 __cdecl velcore_setting(const char *name);
 extern volatile vc_u32 velcore_device_stopped; /* by Device Manager */
 extern vc_u32 velcore_image[4]; /* start, end of the driver's code, then data */
 
@@ -196,6 +198,8 @@ struct velcore_worker *velcore_cores_worker(vc_u32 index);
 vc_u32 velcore_cores_kind(vc_u32 index);
 vc_u32 velcore_cores_reason(void);
 vc_u32 velcore_cores_mwait(void);
+void velcore_cores_status(struct vc_status *status);
+void velcore_cores_read_settings(void); /* used at the next start */
 vc_u32 velcore_cores_cycles_per_us(void);
 vc_u32 velcore_cores_boot_features(void);
 vc_u32 velcore_cores_start_default(void); /* VELCORE_* result */

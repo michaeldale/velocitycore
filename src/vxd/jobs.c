@@ -952,6 +952,65 @@ void __cdecl velcore_jobs_close_handle(vc_u32 handle, vc_u32 process)
     velcore_leave();
 }
 
+/* For the panel. Which may be the only program that uses the driver, so this
+ * starts no cores and needs no client. */
+static void get_status(struct vc_status *status)
+{
+    vc_u32 i;
+
+    clear(status, sizeof *status);
+    status->bytes = sizeof *status;
+    status->driver_version = velcore_version();
+    status->core0_features = velcore_cores_boot_features();
+    velcore_cores_status(status);
+    for (i = 0; i < VC_MAX_CLIENTS; i++) {
+        status->clients += clients[i].used;
+    }
+    for (i = 0; i < velcore_cores_count(); i++) {
+        const struct velcore_worker *w = velcore_cores_worker(i);
+        vc_u32 now[2];
+        vc_u32 busy[2];
+        vc_u32 flags = lock();
+
+        busy[0] = w->busy[0];
+        busy[1] = w->busy[1];
+        if (w->job) { /* a core thread may run for hours. Cores' clocks can differ
+                       * a little, so a start in the future counts as now */
+            read_clock(now);
+            if (now[1] > w->began[1] || (now[1] == w->began[1] && now[0] > w->began[0])) {
+                vc_u32 low = now[0] - w->began[0];
+
+                busy[0] += low;
+                busy[1] += now[1] - w->began[1] - (now[0] < w->began[0]) + (busy[0] < low);
+            }
+        }
+        unlock(flags);
+        status->worker[i].state = w->state == VELCORE_WORKER_IDLE && w->job
+                                      ? VELCORE_WORKER_BUSY : w->state;
+        status->worker[i].features = w->features;
+        status->worker[i].jobs = w->jobs;
+        status->worker[i].faults = w->faults;
+        status->worker[i].busy_low = busy[0];
+        status->worker[i].busy_high = busy[1];
+    }
+}
+
+/* New settings count when cores start. If nobody uses them, that is now. */
+static vc_u32 new_settings(void)
+{
+    vc_u32 i;
+
+    velcore_cores_read_settings();
+    start_failed = 0;
+    for (i = 0; i < VC_MAX_CLIENTS; i++) {
+        if (clients[i].used) {
+            return ERROR_BUSY;
+        }
+    }
+    velcore_cores_stop();
+    return 0;
+}
+
 static vc_u32 slow_control(vc_u32 code, struct client *client, const vc_u32 *in,
                            vc_u32 in_bytes, vc_u32 *out, vc_u32 out_bytes,
                            vc_u32 *returned)
@@ -992,6 +1051,22 @@ vc_u32 __cdecl velcore_jobs_control(vc_u32 code, const vc_u32 *in, vc_u32 in_byt
         velcore_leave();
         *returned = sizeof(VC_INFO);
         return 0;
+    }
+    if (code == VC_DIOC_STATUS) {
+        if (out_bytes < sizeof(struct vc_status)) {
+            return ERROR_INSUFFICIENT_BUFFER;
+        }
+        velcore_enter();
+        get_status((struct vc_status *)out);
+        velcore_leave();
+        *returned = sizeof(struct vc_status);
+        return 0;
+    }
+    if (code == VC_DIOC_SETTINGS) {
+        velcore_enter();
+        error = new_settings();
+        velcore_leave();
+        return error;
     }
     if (code == VC_DIOC_OPEN) {
         struct vc_open_reply reply;

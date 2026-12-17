@@ -12,7 +12,7 @@ tracks progress only.
 | 1 | Start, sleep and stop cores | VMs | Done 2026-12-17: [record](docs/decisions/2026-12-17-phase1-start-sleep-stop.md). Suspend is not handled yet. |
 | 2 | Jobs, core threads, memory, faults, library, self-test | VMs | Done 2026-12-17: [record](docs/decisions/2026-12-17-phase2-jobs.md). Not run with KernelEx. No MinGW library yet. |
 | Gate | Repeat 1 and 2 on real machines and measure the cost of handing over work | Real machines, needs Michael's OK | Not started |
-| 3 | Installer, control panel, tester report | 98 SE | Not started |
+| 3 | Installer, control panel, tester report | 98 SE | Built and passed in VMs 2026-12-17: [record](docs/decisions/2026-12-17-phase3-setup-and-panel.md). Not tried by a tester. |
 | 4 | Velocity9x software Direct3D as the first client. Stop here if there is no clear gain. | Real machines | Not started |
 | 5 | Hyperthreading on the Atom netbook | Real machines | Not started |
 | 6 | Release with SDK and samples | | Not started |

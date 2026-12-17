@@ -3,6 +3,7 @@
  *   VCTEST              every test below but the long ones
  *   VCTEST /only NAME   one of: basic registers faults needs threads memory
  *                       parallel kill vxd video speed
+ *   VCTEST /quick       the first seven of those, a few seconds
  *   VCTEST /soak N      compare worker results with core 0 for N seconds while
  *                       a second copy uses more memory than the machine has.
  *                       /calm: without that, where Windows may not use a page file
@@ -1120,6 +1121,7 @@ int main(int argc, char **argv)
     vc_u32 soak = 0;
     int is_victim = 0;
     int calm = 0;
+    int quick = 0;
     DWORD open_error;
     HANDLE loaded = INVALID_HANDLE_VALUE;
     int i;
@@ -1133,6 +1135,8 @@ int main(int argc, char **argv)
             return pressure();
         } else if (stricmp(argv[i], "/log") == 0 && i + 1 < argc) {
             freopen(argv[++i], "w", stdout);
+        } else if (stricmp(argv[i], "/quick") == 0) {
+            quick = 1;
         } else if (stricmp(argv[i], "/calm") == 0) {
             calm = 1;
         } else if (stricmp(argv[i], "/only") == 0 && i + 1 < argc) {
@@ -1192,6 +1196,9 @@ int main(int argc, char **argv)
         test_soak(soak, !calm);
     }
     for (i = 0; !soak && i < (int)(sizeof names / sizeof names[0]); i++) {
+        if (quick && i > 6) {
+            break;
+        }
         if (only && stricmp(only, names[i]) != 0) {
             continue;
         }

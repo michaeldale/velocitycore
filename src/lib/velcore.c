@@ -389,7 +389,7 @@ const char *__cdecl vcReason(vc_u32 reason)
         "the BIOS uses x2APIC mode, which is not supported",
         "the local APIC could not be switched on", "out of memory",
         "the other cores did not answer", "a core could not be parked", "busy",
-        "the driver is not installed or not running"
+        "the driver is not installed or not running", "switched off in VCPANEL"
     };
 
     return reason < sizeof text / sizeof text[0] ? text[reason] : "unknown";

@@ -57,6 +57,12 @@ static struct vc_cpu_list processors;
 static vc_u32 table_source;
 static int discovered;
 static int working; /* a start or stop is under way */
+static struct {
+    vc_u32 read;
+    vc_u32 off;
+    vc_u32 max_workers;
+    vc_u32 threads;
+} settings;
 
 static volatile vc_u32 *apic;
 static vc_u32 apic_base[2];
@@ -844,19 +850,74 @@ vc_u32 velcore_cores_boot_features(void)
     return features;
 }
 
+void velcore_cores_read_settings(void)
+{
+    settings.off = velcore_setting(VC_SETTING_OFF) != 0;
+    settings.max_workers = velcore_setting(VC_SETTING_WORKERS);
+    settings.threads = velcore_setting(VC_SETTING_THREADS);
+    settings.read = 1;
+}
+
+static void usual_request(struct velcore_start_request *request)
+{
+    if (!settings.read) {
+        velcore_cores_read_settings();
+    }
+    request->bytes = sizeof *request;
+    request->policy = settings.threads == VC_THREADS_ALL ? VC_POLICY_ALL_THREADS
+                                                         : VC_POLICY_CORES;
+    request->limit = settings.max_workers && settings.max_workers < VC_MAX_WORKERS
+                         ? settings.max_workers : VC_MAX_WORKERS;
+    request->wait_us = 0;
+    request->sleep = VELCORE_SLEEP_AUTO;
+}
+
 vc_u32 velcore_cores_start_default(void)
 {
-    static struct velcore_start_request usual = {
-        sizeof(struct velcore_start_request), VC_POLICY_CORES, VC_MAX_WORKERS, 0,
-        VELCORE_SLEEP_AUTO
-    };
+    struct velcore_start_request request;
 
+    usual_request(&request);
     if (!working) {
         working = 1;
-        report.result = start_cores(&usual);
+        report.result = settings.off ? VELCORE_SWITCHED_OFF : start_cores(&request);
         working = 0;
     }
     return report.result;
+}
+
+/* Looks at the processors without starting or changing any. */
+void velcore_cores_status(struct vc_status *status)
+{
+    struct velcore_start_request request;
+    vc_u32 result = discover();
+    vc_u32 i;
+
+    usual_request(&request);
+    status->running = report.running;
+    status->reason = report.running ? VELCORE_OK
+                     : settings.off ? VELCORE_SWITCHED_OFF
+                     : result != VELCORE_OK ? result : velcore_cores_reason();
+    status->off = settings.off;
+    status->max_workers = settings.max_workers;
+    status->threads = settings.threads;
+    status->cycles_per_us = report.cycles_per_us;
+    status->mwait = report.mwait;
+    if (result != VELCORE_OK) {
+        return;
+    }
+    if (!report.running) { /* with running cores, `choice` is what they are */
+        vc_choose_workers(&processors, table_source, &processor, report.boot_apic_id,
+                          request.policy, request.limit, &choice);
+        if (choice.count == 0 && !settings.off) {
+            status->reason = VELCORE_ONE_CORE;
+        }
+    }
+    status->found_by = choice.source;
+    status->available = choice.count;
+    status->left_out = choice.left_out;
+    for (i = 0; i < choice.count; i++) {
+        status->worker[i].kind = choice.kind[i];
+    }
 }
 
 void velcore_cores_nudge(vc_u32 index)

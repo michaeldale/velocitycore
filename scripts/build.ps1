@@ -26,6 +26,7 @@ foreach ($tool in $assembler, $linker, "$watcom\binnt64\wcl386.exe") {
     if (-not (Test-Path -LiteralPath $tool)) { throw "Missing build tool: $tool" }
 }
 
+$versionGiven = [bool]$Version
 if (-not $Version) {
     $header = Get-Content -Raw -LiteralPath (Join-Path $repoRoot "include\velocitycore\build.h")
     if ($header -notmatch 'VC_VERSION_STRING\s+"(\d+\.\d+\.\d+)"') { throw "No version in build.h" }
@@ -133,8 +134,9 @@ function Build-Program([string]$Name, [string]$System, [string]$Folder, [string[
         "-i=$(Join-Path $repoRoot 'include')", "-dVC_BUILD_ID=`"$buildId`"",
         "-fe=$(Join-Path $Folder "$Name.EXE")")
     $arguments += $Options
+    if ($versionGiven) { $arguments += "-dVC_VERSION_STRING=`"$Version`"" }
     $arguments += $Sources | ForEach-Object { Join-Path $repoRoot $_ }
-    if ($Library) { $arguments += $Library }
+    if ($Library) { $arguments += $Library -split ' ' }
     Invoke-Tool "Compiling $Name" "$watcom\binnt64\wcl386.exe" $arguments
 }
 
@@ -173,9 +175,10 @@ if (Test-Path -LiteralPath $library) { Remove-Item -LiteralPath $library }
 Invoke-Tool "Making velcore.lib" "$watcom\binnt64\wlib.exe" @("-q", "-n", "-b", $library, "+$libraryObject")
 # -s: a stack check reads FS, which a worker does not have.
 Build-Program "VCTEST" "nt" $Output @("tools\diag\vctest.c") @("-s") $library
+Build-Program "VCPANEL" "nt_win" $Output @("tools\panel\vcpanel.c")
 Build-Program "VCSTAT" "nt" $Output @("tools\diag\vcstat.c")
 Build-Program "VCCORES" "nt" $Output @("tools\diag\vccores.c")
-Build-Program "VCSETUP" "nt_win" $Output @("tools\setup\vcsetup.c")
+Build-Program "VCSETUP" "nt_win" $Output @("tools\setup\vcsetup.c") @() "ole32.lib uuid.lib"
 
 $inf = Get-Content -Raw -LiteralPath (Join-Path $repoRoot "packaging\VELCORE.INF")
 $inf = $inf.Replace("@DATE@", (Get-Date -Format "MM/dd/yyyy").Replace("-", "/")).Replace("@VERSION@", "$Version.0")

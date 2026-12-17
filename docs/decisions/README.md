@@ -17,6 +17,8 @@ Date: YYYY-MM-DD
 ## Consequences
 ```
 
+- [2026-12-17 Setup updates the driver without a restart, and a panel shows and controls
+  the cores](2026-12-17-phase3-setup-and-panel.md)
 - [2026-12-17 Programs and drivers can run jobs and core threads on other cores, and bad
   code is contained](2026-12-17-phase2-jobs.md)
 - [2026-12-17 Our own driver starts, sleeps, wakes and stops cores, and parks them in

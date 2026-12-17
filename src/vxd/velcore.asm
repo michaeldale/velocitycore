@@ -12,6 +12,7 @@
 include VMM.INC
 include VWIN32.INC
 include CONFIGMG.INC
+include REGDEF.INC
 .list
 
 extrn velcore_table:dword          ; for other VxDs, include\velocitycore\driver.h
@@ -55,6 +56,8 @@ public velcore_image
 velcore_image      dd OFFSET32 velcore_code_start, OFFSET32 velcore_code_end
                     dd OFFSET32 velcore_data_start, OFFSET32 velcore_data_end
 velcore_mutex       dd 0
+velcore_settings    db 'Software\VelocityCore', 0    ; panel.h
+                    align 4
 public velcore_device_stopped
 velcore_device_stopped dd 0         ; disabled or removed: do not start cores
 VxD_LOCKED_DATA_ENDS
@@ -182,6 +185,33 @@ Service_Begin _velcore_tick_after
     VMMCall Set_Global_Time_Out
     mov     eax, esi
 Service_End _velcore_tick_after
+
+; (name): a doubleword from the settings, or 0.
+Service_Begin _velcore_setting
+    sub     esp, 16                 ; key, type, size, value
+    mov     ebx, esp
+    VMMCall _RegOpenKey, <HKEY_LOCAL_MACHINE, OFFSET32 velcore_settings, ebx>
+    xor     ecx, ecx
+    test    eax, eax
+    jnz     short Setting_Done
+    mov     dword ptr [ebx+8], 4
+    lea     ecx, [ebx+4]
+    lea     edx, [ebx+12]
+    lea     esi, [ebx+8]
+    VMMCall _RegQueryValueEx, <[ebx], [ebp+8], 0, ecx, edx, esi>
+    push    eax
+    VMMCall _RegCloseKey, <[ebx]>
+    pop     eax
+    xor     ecx, ecx
+    test    eax, eax
+    jnz     short Setting_Done
+    cmp     dword ptr [ebx+4], REG_DWORD
+    jne     short Setting_Done
+    mov     ecx, [ebx+12]
+Setting_Done:
+    mov     eax, ecx
+    add     esp, 16
+Service_End _velcore_setting
 
 Service_Begin _velcore_tick_cancel
     mov     esi, [ebp+8]

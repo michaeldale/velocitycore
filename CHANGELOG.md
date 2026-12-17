@@ -22,7 +22,11 @@ it was not tested.
   `velcore.h` and `velcore.lib` (Open Watcom) or the driver's table. With no driver or
   no spare core the same calls run on core 0. `VCTEST.EXE` tests it all. Tested on
   Windows 98 SE in QEMU and VMware. The interface is not final.
-- `VELCORE.VXD` installs as a system device.
-  `VCSETUP.EXE` installs and removes it silently. Tested on Windows 98 SE in VMware.
+- `VELCORE.VXD` installs as a system device. `VCSETUP.EXE` installs, updates and removes
+  it, with questions or silently, and never replaces a newer version. Tested on Windows
+  98 SE in VMware and QEMU.
+- `VCPANEL.EXE` shows the cores and their load, with an icon in the taskbar if wanted. It
+  has the settings, a test and a report to send. Tested on Windows 98 SE in VMware and
+  QEMU.
 - `VCSURVEY.EXE` reports the processors, APIC, memory types, and SSE and AVX support
   of a machine. It changes nothing. Tested on Windows 98 SE in QEMU and VMware.

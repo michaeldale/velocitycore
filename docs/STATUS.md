@@ -6,6 +6,9 @@ Status: open, last updated 2026-12-17
 
 In VMs only, on Windows 98 SE, 2026-12-17. Nothing has run on a real machine.
 
+- `VCSETUP.EXE` installs, updates without a restart, refuses to go back to an older version, and
+  removes. `VCPANEL.EXE` shows the cores and their load, with a taskbar icon, settings, a test
+  and a report. [Record](decisions/2026-12-17-phase3-setup-and-panel.md)
 - Programs and other VxDs run jobs and core threads on the workers, with their own memory,
   time limits and features. Bad pointers, Windows calls, endless loops and a killed program
   are contained. A worker can draw on the DirectDraw screen.
@@ -38,6 +41,8 @@ From reading their source and documents on 2026-12-17:
 | Question | Answered in |
 |---|---|
 | Do suspend and resume work with cores running? Not handled yet. | Before release |
+| Other values of the worker limit and hyperthread settings | Before testers use it |
+| Refuse to run beside GLSMP.VXD, smp.vxd or APEMU | Before testers use it |
 | Does it all hold with KernelEx installed? | Before testers use it |
 | A MinGW version of the library | Before release |
 | Can a driver hear of a finished job sooner than 20 ms? | When a driver needs it |

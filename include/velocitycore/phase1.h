@@ -28,6 +28,7 @@
 #define VELCORE_NOT_PARKED 7ul    /* a core did not confirm that it stopped */
 #define VELCORE_BUSY 8ul
 #define VELCORE_NOT_STARTED 9ul
+#define VELCORE_SWITCHED_OFF 10ul /* in the settings */
 
 #define VELCORE_SLEEP_AUTO 0ul  /* MWAIT if it works, else HLT */
 #define VELCORE_SLEEP_HALT 1ul
