@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="242 269 380 380" width="512" height="512"
+     role="img" aria-labelledby="title">
+  <title id="title">VelocityCore</title>
+  <style>
+    .violet { fill: #5420b5 }
+    .teal { fill: #008e95 }
+    @media (prefers-color-scheme: dark) {
+      .violet { fill: #aa87ff }
+      .teal { fill: #15cfd1 }
+    }
+  </style>
+  <defs>
+    <linearGradient id="orange" x2="0" y2="1">
+      <stop stop-color="#ff8500"/>
+      <stop offset="1" stop-color="#f04b00"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#orange)" d="M439 317H604L580 367H447Q428 367 421 383L385 459Q379 471 395 471H531L508 519L261 601L425 519H343Q294 519 315 474L367 364Q389 317 439 317Z"/>
+  <path class="teal" d="M448 382H483L468 414H433Z M473 423H508L493 455H458Z"/>
+  <path class="violet" d="M492 382H527L512 414H477Z M429 423H464L449 455H414Z"/>
+</svg>

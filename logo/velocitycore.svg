@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="30 283 1930 350" width="1930" height="350" role="img" aria-labelledby="title">
+  <title id="title">VelocityCore</title>
+  <style>
+    .ink { fill: #1c1d21 }
+    .violet { fill: #5420b5 }
+    .teal { fill: #008e95 }
+    @media (prefers-color-scheme: dark) {
+      .ink { fill: #f4f6fa }
+      .violet { fill: #aa87ff }
+      .teal { fill: #15cfd1 }
+    }
+  </style>
+  <defs>
+    <linearGradient id="orange" x2="0" y2="1">
+      <stop stop-color="#ff8500"/>
+      <stop offset="1" stop-color="#f04b00"/>
+    </linearGradient>
+    <path id="e" fill-rule="evenodd" d="M739 411H800Q824 411 824 435V478H749V483Q749 489 755 489H824V519H737Q712 519 712 494V439Q712 411 739 411Z
+      M749 453H788V447Q788 441 782 441H756Q749 441 749 448Z"/>
+    <path id="o" fill-rule="evenodd" d="M922 411H980Q1007 411 1007 438V492Q1007 519 980 519H922Q895 519 895 492V438Q895 411 922 411Z
+      M939 442Q932 442 932 449V481Q932 488 939 488H963Q970 488 970 481V449Q970 442 963 442Z"/>
+  </defs>
+  <g id="mark">
+    <path class="ink" d="M294 336H376L365 348Z M209 365L362 353L347 385Z M145 409L343 393L325 432Z"/>
+    <path class="teal" d="M224 456L321 441L304 478Z
+      M64 443H87L83 466H60Z M129 445H149L146 465H126Z M194 447H211L208 464H191Z"/>
+    <path class="violet" d="M113 509L299 481Q294 504 315 524Z
+      M90 468H112L108 490H86Z M155 469H174L171 488H152Z"/>
+    <path fill="url(#orange)" d="M439 317H604L580 367H447Q428 367 421 383L385 459Q379 471 395 471H531L508 519L261 601L425 519H343Q294 519 315 474L367 364Q389 317 439 317Z"/>
+    <path class="teal" d="M448 382H483L468 414H433Z M473 423H508L493 455H458Z"/>
+    <path class="violet" d="M492 382H527L512 414H477Z M429 423H464L449 455H414Z"/>
+  </g>
+  <g id="velocity" class="ink">
+    <path d="M585 570L613 369H620L654 408L647 465L780 341H832Z M634 369H659L655 401Z"/>
+    <g transform="matrix(1 0 -.51 1 264.69 0)">
+      <use xlink:href="#e"/>
+      <path d="M838 371H875V519H838Z"/>
+      <use xlink:href="#o"/>
+      <path d="M1050 411H1124V442H1067Q1060 442 1060 449V481Q1060 488 1067 488H1124V519H1050Q1023 519 1023 492V438Q1023 411 1050 411Z"/>
+      <path d="M1138 371H1175V401H1138Z M1138 411H1175V519H1138V435L1159 419L1138 428Z"/>
+      <path d="M1190 372H1227V411H1266V442H1227V481Q1227 488 1234 488H1266V519H1217Q1190 519 1190 492Z"/>
+      <path d="M1280 411H1317V481Q1317 488 1324 488H1353V411H1390V537Q1390 566 1361 566H1275L1288 535H1346Q1353 535 1353 528V519H1307Q1280 519 1280 492V435L1301 419L1280 428Z"/>
+    </g>
+  </g>
+  <g id="core" class="ink" transform="matrix(1 0 -.51 1 264.69 0)">
+    <path fill="url(#orange)" d="M1445 371H1539V406H1463Q1451 406 1451 418V472Q1451 484 1463 484H1539V519H1445Q1409 519 1409 483V407Q1409 371 1445 371Z"/>
+    <use xlink:href="#o" x="660"/>
+    <path d="M1683 519V438Q1683 411 1710 411H1770V442H1727Q1720 442 1720 449V519Z"/>
+    <use xlink:href="#e" x="1069"/>
+  </g>
+</svg>
