@@ -146,6 +146,9 @@ if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
 Build-Program "test_select" "nt" $work @("tests\host\test_select.c", "src\common\select.c", "src\common\topology.c")
 & (Join-Path $work "test_select.EXE")
 if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
+Build-Program "test_interface" "nt" $work @("tests\host\test_interface.c")
+& (Join-Path $work "test_interface.EXE")
+if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
 Build-Program "test_rules" "nt" $work @("tests\host\test_rules.c", "src\common\rules.c")
 & (Join-Path $work "test_rules.EXE")
 if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }

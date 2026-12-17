@@ -150,6 +150,75 @@ static void __cdecl called_back(void *reference, const struct vc_slot *slot)
     result.finished = 1;
 }
 
+/* ---- memory types: changed here on core 0, then read on a worker ---- */
+
+extern void read_pat(vc_u32 *out);
+#pragma aux read_pat = ".586" "mov ecx, 277h" "rdmsr" "mov [edi], eax" "mov [edi+4], edx" \
+    parm [edi] modify [eax ecx edx];
+extern void write_pat(vc_u32 low, vc_u32 high);
+#pragma aux write_pat = ".586" "mov ecx, 277h" "wrmsr" parm [eax] [edx] modify [ecx];
+
+static void __cdecl worker_pat(void *arg)
+{
+    read_pat((vc_u32 *)arg);
+}
+
+/* Entry 7 is the top byte. Nothing uses it: Windows 98 does not know the PAT. */
+void __cdecl vctestd_pat(vc_u32 change)
+{
+    static vc_u32 before[2];
+    vc_u32 now[2];
+
+    if (change) {
+        read_pat(before);
+        read_pat(now);
+        write_pat(now[0], (now[1] & 0xFFFFFFul) | ((now[1] >> 24) == 1 ? 0 : 0x01000000ul));
+    } else {
+        write_pat(before[0], before[1]);
+    }
+}
+
+void __cdecl vctestd_read_pat(vc_u32 *out)
+{
+    struct vc_submit one;
+    struct vc_open_reply reply;
+    vc_u32 mine;
+    vc_u32 *memory;
+    vc_u32 physical;
+    vc_u32 from;
+    vc_u32 i;
+
+    read_pat(out);
+    out[2] = out[3] = 0xFFFFFFFFul;
+    table = vctestd_find();
+    reply.bytes = sizeof reply;
+    if (!table || table->open(VC_API_VERSION, &mine, &reply)) {
+        return;
+    }
+    if (!table->alloc(mine, 4096, 0, (void **)&memory, &physical) &&
+        !table->register_memory(mine, &test_code_start, &velcore_code_end - &test_code_start)) {
+        for (i = 0; i < sizeof one / 4; i++) {
+            ((vc_u32 *)&one)[i] = 0;
+        }
+        one.bytes = sizeof one;
+        one.slot = VC_ANY_SLOT;
+        one.fn = worker_pat;
+        one.arg = memory;
+        one.x87_control = 0x37F;
+        one.mxcsr = 0x1F80;
+        if (table->submit(mine, &one) == VC_PENDING) {
+            for (from = cycles(); reply.slots[one.slot].state != VC_SLOT_FINISHED &&
+                                  cycles() - from < 0x80000000ul;) {
+            }
+            if (reply.slots[one.slot].result == VC_DONE) {
+                out[2] = memory[0];
+                out[3] = memory[1];
+            }
+        }
+    }
+    table->close(mine);
+}
+
 static void failed(vc_u32 error)
 {
     result.error = error;
@@ -172,6 +241,8 @@ void __cdecl vctestd_start(void)
         failed(1);
         return;
     }
+    reply.bytes = sizeof reply;
+    info.bytes = sizeof info;
     error = table->open(VC_API_VERSION, &client, &reply);
     if (error) {
         failed(error);

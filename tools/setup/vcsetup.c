@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "velocitycore/build.h"
+#include "velocitycore/panel.h"
 #include "velocitycore/phase0.h"
 
 #define HARDWARE_ID "ROOT\\VELCORE"
@@ -231,6 +232,21 @@ static DWORD running_version(void)
     return state.version;
 }
 
+/* Programs and drivers that use the driver now. */
+static DWORD users(void)
+{
+    struct vc_status status;
+    DWORD got = 0;
+    HANDLE driver = CreateFile("\\\\.\\VELCORE", 0, 0, NULL, 0, 0, NULL);
+
+    memset(&status, 0, sizeof status);
+    if (driver != INVALID_HANDLE_VALUE) {
+        DeviceIoControl(driver, VC_DIOC_STATUS, NULL, 0, &status, sizeof status, &got, NULL);
+        CloseHandle(driver);
+    }
+    return status.clients;
+}
+
 static void driver_path(char *path)
 {
     GetSystemDirectory(path, MAX_PATH);
@@ -255,7 +271,7 @@ static BOOL load_config_manager(locate_fn *locate, reenumerate_fn *reenumerate)
 
 /*
  * Takes the device out of use, changes the file and puts it back. If a program
- * holds the driver, Windows keeps the old one in memory until it restarts.
+ * uses the driver, only the file is changed, and Windows has to restart.
  */
 static BOOL update_driver(const char *from, DWORD version)
 {
@@ -274,6 +290,10 @@ static BOOL update_driver(const char *from, DWORD version)
     }
     if (!may_remove || !remove_node) {
         say("Windows cannot stop the driver here\n");
+    }
+    if (users()) {
+        say("A program is using the driver, so it is not stopped\n");
+        may_remove = NULL;
     }
     while (may_remove && remove_node && list != INVALID_HANDLE_VALUE &&
            next_device(list, &index, &device)) {

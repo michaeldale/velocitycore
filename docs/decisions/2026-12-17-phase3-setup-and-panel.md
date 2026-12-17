@@ -18,7 +18,7 @@ other products can carry it. `/driver` leaves out the panel and tools.
 | Install 0.1.0 | Driver started, panel in the Start menu, entry in Add/Remove Programs |
 | The same version again | Driver left alone, tools copied again |
 | 0.1.1 over 0.1.0 | New driver running, no restart |
-| 0.1.1 over 0.1.0 while a program's endless jobs held the core | The same |
+| 0.1.1 over 0.1.0 while a program's endless jobs held the core | The same. Later changed on purpose: the driver stays until a restart ([record](2026-12-17-interface-version-1.md)). |
 | 0.1.0 over 0.1.1 | Refused for the driver and the panel, exit code 0 |
 | Update with the panel open | Panel closed, replaced and opened again in the taskbar |
 | Remove | Driver, files, settings and entries gone |
@@ -26,8 +26,8 @@ other products can carry it. `/driver` leaves out the panel and tools.
 
 How an update works: `CM_Query_Remove_SubTree` and `CM_Remove_SubTree` unload the driver, the file is
 replaced, and `CM_Reenumerate_DevNode` starts the new one. `CM_Query_And_Remove_SubTree` does not exist
-in 98 SE. If Windows keeps the old driver, setup says so and asks for a restart. That path has not
-happened in a test with the final setup.
+in 98 SE. If a program uses the driver, or Windows keeps it, setup says so
+and asks for a restart (exit code 3).
 
 Versions are read from the files themselves, so this works with the driver stopped.
 
@@ -52,7 +52,7 @@ with the last test and the processor survey. The report has no names or addresse
   the defaults was not made. Switching off and on was.
 - The questions setup asks a person, and Add/Remove Programs, were not clicked through.
 - Device Manager does not show a driver version. The file has no version resource.
-- Detection of GLSMP.VXD, smp.vxd and APEMU, and suspend, from the plan's risk list.
+- Detection of GLSMP.VXD, smp.vxd and APEMU, and suspend, from the plan's risk list. Done since.
 - Windows 98, Me and 95.
 - VMware's guest clock still stalls while its second CPU is stopped, so the panel reacts slowly there.
   QEMU does not do this.

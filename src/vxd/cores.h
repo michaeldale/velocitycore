@@ -46,7 +46,8 @@ struct velcore_shared {
     vc_u16 pad;
     vc_u32 settings;       /* 210h */
     volatile vc_u32 work;  /* 214h, raised when a job is added */
-    vc_u32 unused2[2];
+    volatile vc_u32 generation; /* 218h, of the settings below */
+    vc_u32 unused2;
     struct {
         vc_u32 number;
         vc_u32 low;
@@ -124,7 +125,8 @@ struct velcore_worker {
     vc_u32 began[2];
     volatile vc_u32 nmis_sent;  /* F0h */
     volatile vc_u32 nmis_seen;
-    vc_u32 pad2[2];
+    volatile vc_u32 settings_seen; /* F8h */
+    vc_u32 pad2;
     struct velcore_tss tss;    /* 100h */
     vc_u32 pad3[6];
     struct velcore_tss tss2;   /* 180h, for double faults */
@@ -165,6 +167,10 @@ extern void __cdecl velcore_leave(void);
 extern vc_u32 __cdecl velcore_tick_after(vc_u32 ms);
 extern void __cdecl velcore_tick_cancel(vc_u32 handle);
 extern vc_u32 __cdecl velcore_version(void);
+/* Is a VxD with this name loaded? Eight letters, filled up with spaces. */
+extern vc_u32 __cdecl velcore_driver_loaded(const char *name);
+/* From now on velcore_jobs_power is told when the machine sleeps and wakes. */
+extern void __cdecl velcore_watch_power(void);
 /* A doubleword from the settings key, or 0. */
 extern vc_u32 __cdecl velcore_setting(const char *name);
 extern volatile vc_u32 velcore_device_stopped; /* by Device Manager */
@@ -205,6 +211,9 @@ vc_u32 velcore_cores_boot_features(void);
 vc_u32 velcore_cores_start_default(void); /* VELCORE_* result */
 void velcore_cores_nudge(vc_u32 index);   /* an NMI */
 void velcore_cores_job_added(void);       /* with the lock held */
+void velcore_cores_new_settings(void);   /* reads core 0's MTRRs and PAT again */
+int velcore_cores_have_settings(void);   /* every worker has them */
+void velcore_cores_wake_all(void);       /* with the lock held */
 int velcore_cores_passed(vc_u32 from, vc_u32 us);
 void velcore_cores_halt(vc_u32 index);    /* INIT: at once, whatever it does */
 int velcore_cores_restart(vc_u32 index);  /* INIT, for one that does not react */
@@ -235,6 +244,7 @@ void velcore_jobs_started(void);  /* there are workers again */
 void velcore_jobs_stopping(void); /* ends every job with VC_LOST */
 void __cdecl velcore_jobs_tick(void);
 void __cdecl velcore_jobs_unload(void);
+void __cdecl velcore_jobs_power(vc_u32 wake);
 void __cdecl velcore_jobs_close_handle(vc_u32 handle, vc_u32 process);
 vc_u32 __cdecl velcore_jobs_control(vc_u32 code, const vc_u32 *in, vc_u32 in_bytes,
                                     vc_u32 *out, vc_u32 out_bytes, vc_u32 *returned,

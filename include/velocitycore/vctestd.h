@@ -5,6 +5,8 @@
 
 /* Between VCTEST.EXE and VCTESTD.VXD, the test driver that is a client. */
 #define VCTESTD_START 1
+#define VCTESTD_PAT 3    /* in: 1 changes core 0's unused PAT entry 7, 0 puts it back */
+#define VCTESTD_READ_PAT 4 /* out: the PAT of core 0, then of a worker */
 #define VCTESTD_RESULT 2 /* out: vctestd_result */
 
 struct vctestd_result {

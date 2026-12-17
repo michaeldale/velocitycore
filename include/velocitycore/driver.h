@@ -5,7 +5,17 @@
 
 /*
  * How velcore.lib and other VxDs talk to VELCORE.VXD. Programs use velcore.h.
- * A change here needs a new VC_API_VERSION.
+ *
+ * velcore.lib is inside programs that will not be rebuilt, so once version 1 is
+ * frozen nothing here may move, change its meaning or go away. To add:
+ *   - a new field goes at the end of its structure. Each starts with its size.
+ *     The driver takes shorter ones and treats what is missing as zero. Longer
+ *     ones are taken if what it does not know is zero, and refused if not.
+ *   - the driver fills only as much of an answer as the caller has room for,
+ *     and sets its size to that.
+ *   - a new request, flag or feature gets a new number and a VC_FEATURE_ bit.
+ *     Unknown ones are refused, and the library then works without.
+ * tests\host\test_interface.c holds the numbers of version 1.
  */
 
 #define VC_DIOC_OPEN 32       /* in: api version. out: vc_open_reply */
@@ -16,6 +26,8 @@
 #define VC_DIOC_UNREGISTER 37 /* in: address. ERROR_BUSY: ask again */
 #define VC_DIOC_SUBMIT 38     /* in: vc_submit. out: result. VC_PENDING: started */
 #define VC_DIOC_WAKE 39       /* in: slot of a core thread */
+#define VC_DIOC_MEMORY_TYPES 41 /* in: 1 begin, 0 look, 2 give up.
+                                * ERROR_BUSY: look again */
 #define VC_DIOC_CANCEL 40     /* in: slot, and 1: only if not begun */
 /* A client is one open handle. Closing it, or the program ending, closes it. */
 
@@ -45,12 +57,21 @@ struct vc_slot {
 
 struct vc_open_reply {
     vc_u32 bytes;
-    vc_u32 api_version;
-    struct vc_slot *slots; /* slot_count of them, then the library's own space */
+    vc_u32 api_version;    /* the driver's own */
+    struct vc_slot *slots;
     vc_u32 slot_count;
+    vc_u32 slot_bytes;     /* from one to the next. May grow */
+    void *scratch;         /* for the library, where the workers can reach it */
     vc_u32 scratch_bytes;
-    vc_u32 mwait; /* a write to vc_slot.signal wakes a thread by itself */
+    vc_u32 mwait;          /* a write to vc_slot.signal wakes a thread by itself */
+    vc_u32 features;       /* VC_FEATURE_* */
+    vc_u32 stack_bytes;    /* of a ring 3 job */
+    vc_u32 reserved[6];
 };
+#define VC_OPEN_REPLY_V1 64 /* the sizes of version 1 */
+#define VC_SUBMIT_V1 44
+#define VC_INFO_V1 544
+#define VC_DRIVER_TABLE_V1 52
 
 #define VC_SUBMIT_THREAD 1ul   /* no time limit, and it may wait */
 #define VC_ANY_SLOT 0xFFFFFFFFul /* for VxDs */
@@ -79,6 +100,7 @@ struct vc_submit {
 #define VC_WORKER_INTERRUPT 0x3E
 #define VC_CALL_FINISHED 0ul
 #define VC_CALL_WAIT 1ul /* ECX: the last signal count seen. EAX = 1: stop */
+/* Any other number returns EAX = 0xFFFFFFFF. */
 
 /*
  * For other VxDs: Get_DDB by the name "VELCORE ", then DDB_Reference_Data
@@ -89,6 +111,7 @@ struct vc_submit {
 struct vc_driver_table {
     vc_u32 bytes;
     vc_u32 api_version;
+    /* Set reply->bytes, and info->bytes, before the call. */
     vc_u32(__cdecl *open)(vc_u32 api_version, vc_u32 *client,
                           struct vc_open_reply *reply);
     vc_u32(__cdecl *close)(vc_u32 client);
@@ -102,6 +125,8 @@ struct vc_driver_table {
     vc_u32(__cdecl *submit)(vc_u32 client, struct vc_submit *submit);
     vc_u32(__cdecl *wake)(vc_u32 client, vc_u32 slot);
     vc_u32(__cdecl *cancel)(vc_u32 client, vc_u32 slot);
+    /* As VC_DIOC_MEMORY_TYPES. */
+    vc_u32(__cdecl *memory_types)(vc_u32 client, vc_u32 begin);
 };
 
 #endif

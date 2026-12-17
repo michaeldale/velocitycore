@@ -2,13 +2,16 @@
  * VCTEST.EXE: tests jobs and core threads through velcore.lib.
  *   VCTEST              every test below but the long ones
  *   VCTEST /only NAME   one of: basic registers faults needs threads memory
- *                       parallel kill vxd video speed
+ *                       parallel kill vxd video speed interface types
  *   VCTEST /quick       the first seven of those, a few seconds
  *   VCTEST /soak N      compare worker results with core 0 for N seconds while
  *                       a second copy uses more memory than the machine has.
  *                       /calm: without that, where Windows may not use a page file
+ *   VCTEST /standby     puts the machine to sleep with work on the workers, and
+ *                       checks them after somebody has woken it. Also /hibernate
  *   VCTEST /victim      used by the kill test: starts work and never ends
- *   Add: /log FILE      write there and not to the console
+ *   Add: /other FILE     loads another VxD first, such as GLSMP.VXD
+ *        /log FILE      write there and not to the console
  *        /load          use the VELCORE.VXD beside the program if none is installed
  * Exit code: 0 passed, 1 failed, 2 no driver or no workers.
  *
@@ -20,7 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "velocitycore/velcore.h"
+#include "velocitycore/panel.h"
 #include "velocitycore/vctestd.h"
 
 static VC_CLIENT *vc;
@@ -940,6 +943,160 @@ static void test_vxd(void)
     CHECK(info.workers > 0);
 }
 
+/* ---- the interface, as older and newer programs would use it ---- */
+
+static void __cdecl unknown_call(void *arg);
+extern vc_u32 call_worker(vc_u32 number);
+#pragma aux call_worker = "int 3Eh" parm [eax] value [eax];
+static void __cdecl unknown_call(void *arg)
+{
+    *(vc_u32 *)arg = call_worker(77);
+}
+
+static DWORD raw(HANDLE h, DWORD code, void *in, DWORD in_bytes, void *out, DWORD out_bytes,
+                 DWORD *got)
+{
+    *got = 0;
+    return DeviceIoControl(h, code, in, in_bytes, out, out_bytes, got, NULL) ? 0
+                                                                             : GetLastError();
+}
+
+/* Talks to the driver with the sizes and numbers of version 1 written out, so
+ * this goes on testing them when the headers change. */
+static void test_interface(void)
+{
+    HANDLE h = CreateFile("\\\\.\\VELCORE", 0, 0, NULL, 0, 0, NULL);
+    vc_u32 version = 0x00020000ul; /* a version 2 program */
+    vc_u32 reply[64];
+    vc_u32 block[300];
+    vc_u32 submit[20];
+    vc_u32 in[2];
+    vc_u32 answer = 99;
+    vc_u32 *slot;
+    vc_u32 *memory;
+    DWORD got;
+    VC_JOB job;
+    int i;
+
+    if (!CHECK(h != INVALID_HANDLE_VALUE)) {
+        return;
+    }
+    CHECK(raw(h, 32, &version, 4, reply, 64, &got) != 0);
+    version = 0x00010063ul; /* 1.99 */
+    CHECK(raw(h, 32, &version, 4, reply, 60, &got) != 0); /* less than any version had */
+    memset(reply, 0x55, sizeof reply);
+    CHECK(raw(h, 32, &version, 4, reply, 64, &got) == 0 && got == 64 && reply[0] == 64);
+    CHECK(reply[1] >> 16 == 1 && reply[16] == 0x55555555ul);
+    CHECK(reply[3] >= 32 && reply[4] >= 64 && reply[6] >= 2048 && reply[9] >= 32768);
+    memset(block, 0x55, sizeof block);
+    CHECK(raw(h, 33, NULL, 0, block, 544, &got) == 0 && got == 544 && block[0] == 544);
+    CHECK(block[136] == 0x55555555ul && block[2] == info.workers);
+    CHECK(raw(h, 33, NULL, 0, block, 540, &got) != 0);
+    CHECK(raw(h, 33, NULL, 0, block, sizeof block, &got) == 0 && got == block[0]);
+
+    in[0] = 4096;
+    in[1] = 0;
+    CHECK(raw(h, 34, in, 8, reply + 20, 8, &got) == 0);
+    memory = (vc_u32 *)reply[20];
+    memset(memory, 0x90, 64);
+    ((vc_u8 *)memory)[0] = 0xC3; /* a job that only returns */
+    slot = (vc_u32 *)reply[2];
+    for (i = 0; i < 5; i++) {
+        static const struct {
+            vc_u32 bytes, extra, flags, refused;
+        } kind[5] = {
+            { 44, 0, 0, 0 },      /* version 1 */
+            { 64, 0, 0, 0 },      /* longer, and the rest is zero */
+            { 64, 7, 0, 1 },      /* longer, and it asks for something unknown */
+            { 40, 0, 0, 1 },      /* too short */
+            { 44, 0, 0x100, 2 }   /* a flag from the future */
+        };
+        DWORD error;
+
+        memset(submit, 0, sizeof submit);
+        submit[0] = kind[i].bytes;
+        submit[1] = 0;
+        submit[2] = kind[i].flags;
+        submit[3] = (vc_u32)memory;
+        submit[7] = 0x37F;
+        submit[8] = 0x1F80;
+        submit[12] = kind[i].extra;
+        slot[0] = 1; /* claimed */
+        answer = 99;
+        error = raw(h, 38, submit, kind[i].bytes, &answer, 4, &got);
+        if (kind[i].refused == 1) {
+            CHECK(error != 0);
+        } else if (kind[i].refused == 2) {
+            CHECK(error == 0 && answer == 5);
+        } else if (CHECK(error == 0 && answer == 0)) {
+            CHECK(wait_for(&slot[0], 4, 2000) && slot[1] == 1);
+        }
+        slot[0] = 0;
+    }
+    CHECK(raw(h, 63, in, 8, reply, 64, &got) != 0); /* a request from the future */
+    CloseHandle(h);
+
+    target = 0;
+    prepare(&job, unknown_call, &target);
+    vcSubmit(vc, &job);
+    CHECK(vcWait(vc, &job, 1000) == VC_DONE && target == -1);
+    CHECK(!vcHas(vc, 0x80000000ul));
+    printf("  version 1 sizes, longer and shorter ones, unknown flags and calls\n");
+}
+
+/* ---- memory types ---- */
+
+static void test_types(void)
+{
+    HANDLE device = load_vxd("VCTESTD.VXD");
+    struct ring *r = (struct ring *)vcAlloc(vc, sizeof(struct ring));
+    VC_THREAD *thread = vcThreadStart(vc, consumer, r, 0);
+    vc_u32 pat[3][4];
+    vc_u32 on = 1;
+    DWORD got;
+    DWORD began = GetTickCount();
+    int i;
+
+    if (!CHECK(device != INVALID_HANDLE_VALUE && r && thread)) {
+        return;
+    }
+    memset(r, 0, sizeof *r);
+    if (!vcThreadOnWorker(thread) || info.workers == 1) { /* the reader needs a worker */
+        vcThreadStop(thread, 2000);
+        thread = NULL;
+    }
+    CHECK(vcHas(vc, VC_FEATURE_MEMORY_TYPES));
+    memset(pat, 0, sizeof pat);
+    DeviceIoControl(device, VCTESTD_READ_PAT, NULL, 0, pat[0], 16, &got, NULL);
+    for (i = 0; i < 20; i++) {
+        on = 1;
+        DeviceIoControl(device, VCTESTD_PAT, &on, 4, NULL, 0, &got, NULL);
+        CHECK(vcMemoryTypesChanged(vc));
+        DeviceIoControl(device, VCTESTD_READ_PAT, NULL, 0, pat[1], 16, &got, NULL);
+        on = 0;
+        DeviceIoControl(device, VCTESTD_PAT, &on, 4, NULL, 0, &got, NULL);
+        CHECK(vcMemoryTypesChanged(vc));
+        DeviceIoControl(device, VCTESTD_READ_PAT, NULL, 0, pat[2], 16, &got, NULL);
+        CHECK(pat[1][1] != pat[0][1]); /* it was changed on core 0 */
+        CHECK(pat[1][0] == pat[1][2] && pat[1][1] == pat[1][3]);
+        CHECK(pat[2][0] == pat[2][2] && pat[2][1] == pat[2][3] && pat[2][1] == pat[0][1]);
+        if (thread) {
+            r->item[r->head % RING] = 1;
+            r->head++;
+            vcThreadSignal(thread);
+        }
+    }
+    printf("  PAT %08lX%08lX, changed to %08lX%08lX: worker had %08lX%08lX. 40 changes in "
+           "%lu ms\n", pat[0][1], pat[0][0], pat[1][1], pat[1][0], pat[1][3], pat[1][2],
+           GetTickCount() - began);
+    if (thread) {
+        CHECK(wait_for(&r->tail, r->head, 2000));
+        CHECK(vcThreadStop(thread, 2000) == VC_DONE);
+    }
+    vcFree(vc, r);
+    CloseHandle(device);
+}
+
 /* ---- cost of handing work over. Means nothing in a VM. ---- */
 
 static void __cdecl nothing(void *arg) { arg = arg; }
@@ -1112,14 +1269,78 @@ static void test_soak(vc_u32 seconds, int press)
     vcUnregister(vc, own);
 }
 
+/* ---- sleep ---- */
+
+static vc_u32 times_slept(void)
+{
+    struct vc_status status;
+    HANDLE h = CreateFile("\\\\.\\VELCORE", 0, 0, NULL, 0, 0, NULL);
+    DWORD got = 0;
+
+    memset(&status, 0, sizeof status);
+    DeviceIoControl(h, VC_DIOC_STATUS, NULL, 0, &status, sizeof status, &got, NULL);
+    CloseHandle(h);
+    return status.suspends;
+}
+
+/* Puts the machine to sleep with work on every worker. Somebody wakes it. */
+static void test_sleep(int deep)
+{
+    static struct work mine;
+    static struct work theirs;
+    struct ring *r = (struct ring *)vcAlloc(vc, sizeof(struct ring));
+    vc_u32 before = times_slept();
+    vc_u32 workers = info.workers;
+    VC_THREAD *thread;
+    VC_JOB stuck;
+    VC_JOB job;
+    BOOL slept;
+    DWORD error;
+
+    memset(r, 0, sizeof *r);
+    thread = info.workers > 1 ? vcThreadStart(vc, consumer, r, 0) : NULL;
+    prepare(&stuck, bad_loop, &zero);
+    stuck.limit_ms = 600000ul;
+    vcSubmit(vc, &stuck);
+    Sleep(100);
+    printf("  going to sleep\n");
+    fflush(stdout);
+    SetLastError(0);
+    slept = SetSystemPowerState(!deep, TRUE);
+    error = GetLastError();
+    Sleep(2000);
+    vcGetInfo(vc, &info);
+    printf("  awake. Windows says %d (error %lu), the driver was told %lu time(s), %lu workers "
+           "(%s)\n", slept, error, times_slept() - before, info.workers, vcReason(info.reason));
+    if (times_slept() == before) {
+        printf("  NOT TESTED: the machine did not sleep\n");
+        vcCancel(vc, &stuck);
+        return;
+    }
+    CHECK(vcWait(vc, &stuck, 1000) == VC_LOST);
+    if (thread) {
+        CHECK(vcThreadStop(thread, 1000) == VC_LOST);
+    }
+    CHECK(info.workers == workers);
+    theirs.seed = mine.seed = 3;
+    prepare(&job, do_work, &theirs);
+    vcSubmit(vc, &job);
+    CHECK(vcWait(vc, &job, 2000) == VC_DONE && job.worker != 0xFFFFFFFFul);
+    do_work(&mine);
+    CHECK(mine.sum == theirs.sum);
+}
+
 int main(int argc, char **argv)
 {
     static const char *const names[] = { "basic", "registers", "faults", "needs",
                                          "threads", "memory", "parallel", "kill",
-                                         "vxd", "speed", "video" };
+                                         "vxd", "speed", "video", "interface",
+                                         "types" };
     const char *only = NULL;
     vc_u32 soak = 0;
     int is_victim = 0;
+    int sleep = 0;
+    HANDLE other = INVALID_HANDLE_VALUE;
     int calm = 0;
     int quick = 0;
     DWORD open_error;
@@ -1133,6 +1354,15 @@ int main(int argc, char **argv)
             is_victim = 1;
         } else if (stricmp(argv[i], "/pressure") == 0) {
             return pressure();
+        } else if (stricmp(argv[i], "/standby") == 0) {
+            sleep = 1;
+        } else if (stricmp(argv[i], "/hibernate") == 0) {
+            sleep = 2;
+        } else if (stricmp(argv[i], "/other") == 0 && i + 1 < argc) {
+            /* stays loaded, if it can be loaded this way, until this ends */
+            other = load_vxd(argv[++i]);
+            printf("%s: %s\n", argv[i], other == INVALID_HANDLE_VALUE ? "did not load"
+                                                                       : "loaded");
         } else if (stricmp(argv[i], "/log") == 0 && i + 1 < argc) {
             freopen(argv[++i], "w", stdout);
         } else if (stricmp(argv[i], "/quick") == 0) {
@@ -1191,7 +1421,11 @@ int main(int argc, char **argv)
                failures ? "FAILED" : "PASSED");
         return failures ? 1 : 2;
     }
-    if (soak) {
+    if (sleep) {
+        printf("sleep\n");
+        test_sleep(sleep == 2);
+        soak = 1; /* nothing else */
+    } else if (soak) {
         printf("soak\n");
         test_soak(soak, !calm);
     }
@@ -1216,9 +1450,14 @@ int main(int argc, char **argv)
         case 8: test_vxd(); break;
         case 9: test_speed(); break;
         case 10: test_video(); break;
+        case 11: test_interface(); break;
+        case 12: test_types(); break;
         }
     }
     vcClose(vc);
+    if (other != INVALID_HANDLE_VALUE) {
+        CloseHandle(other);
+    }
     printf("%d checks, %d failed. %s\n", checks, failures, failures ? "FAILED" : "PASSED");
     if (loaded != INVALID_HANDLE_VALUE) {
         CloseHandle(loaded);

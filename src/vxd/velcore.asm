@@ -13,6 +13,7 @@ include VMM.INC
 include VWIN32.INC
 include CONFIGMG.INC
 include REGDEF.INC
+include VPOWERD.INC
 .list
 
 extrn velcore_table:dword          ; for other VxDs, include\velocitycore\driver.h
@@ -56,6 +57,7 @@ public velcore_image
 velcore_image      dd OFFSET32 velcore_code_start, OFFSET32 velcore_code_end
                     dd OFFSET32 velcore_data_start, OFFSET32 velcore_data_end
 velcore_mutex       dd 0
+velcore_power_on    dd 0            ; 1: the power handler is registered
 velcore_settings    db 'Software\VelocityCore', 0    ; panel.h
                     align 4
 public velcore_device_stopped
@@ -70,6 +72,7 @@ extrn _velcore_jobs_control:near
 extrn _velcore_jobs_close_handle:near
 extrn _velcore_jobs_tick:near
 extrn _velcore_jobs_unload:near
+extrn _velcore_jobs_power:near
 
 ; A cdecl function of N doublewords that calls one service, and keeps EBX, ESI
 ; and EDI. The service finds the arguments at [ebp+8].
@@ -186,6 +189,55 @@ Service_Begin _velcore_tick_after
     mov     eax, esi
 Service_End _velcore_tick_after
 
+; (name of eight letters): 1 if a VxD with that name is loaded.
+Service_Begin _velcore_driver_loaded
+    xor     eax, eax
+    mov     edi, [ebp+8]
+    VMMCall Get_DDB
+    xor     eax, eax
+    test    ecx, ecx
+    setnz   al
+Service_End _velcore_driver_loaded
+
+; Without VPOWERD, as in Windows 95 with no power management, nothing sleeps.
+Service_Begin _velcore_watch_power
+    cmp     [velcore_power_on], 0
+    jne     short Watch_Done
+    VxDCall _VPOWERD_Get_Version
+    jc      short Watch_Done
+    VxDCall _VPOWERD_Register_Power_Handler, <OFFSET32 VELCORE_Power, 80000000h> ; PHPL_UNKNOWN
+    test    eax, eax                ; PR_SUCCESS
+    jnz     short Watch_Done
+    mov     [velcore_power_on], 1
+Watch_Done:
+Service_End _velcore_watch_power
+
+; POWERRET cdecl (function, flags). Windows still works in both phases of going
+; to sleep, and again in phase 1 of waking. A forced sleep begins with phase 2:
+; seen on 98 SE in VMware, which sent 1, 0Bh, 4, 5.
+BeginProc VELCORE_Power
+    mov     eax, [esp+4]
+    cmp     eax, 1                  ; PF_SUSPEND_PHASE1 and 2
+    mov     ecx, 0
+    jbe     short Power_Tell
+    mov     ecx, 1
+    cmp     eax, 5                  ; PF_RESUME_PHASE1
+    jne     short Power_Done
+Power_Tell:
+    push    ebx
+    push    esi
+    push    edi
+    push    ecx                     ; 1: awake
+    call    _velcore_jobs_power
+    add     esp, 4
+    pop     edi
+    pop     esi
+    pop     ebx
+Power_Done:
+    xor     eax, eax
+    ret
+EndProc VELCORE_Power
+
 ; (name): a doubleword from the settings, or 0.
 Service_Begin _velcore_setting
     sub     esp, 16                 ; key, type, size, value
@@ -250,6 +302,10 @@ EndProc VELCORE_Dynamic_Init
 BeginProc VELCORE_Dynamic_Exit
     call    _velcore_cores_stop
     call    _velcore_jobs_unload
+    cmp     [velcore_power_on], 0
+    je      short Exit_No_Power
+    VxDCall _VPOWERD_Deregister_Power_Handler, <OFFSET32 VELCORE_Power>
+Exit_No_Power:
     VMMCall _DestroyMutex, <velcore_mutex>
     clc
     ret

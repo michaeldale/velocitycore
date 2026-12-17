@@ -23,6 +23,8 @@ test_code_start label byte
 extrn _vctestd_start:near
 extrn _vctestd_stop:near
 extrn _vctestd_result:near
+extrn _vctestd_pat:near
+extrn _vctestd_read_pat:near
 
 ; The address of VELCORE.VXD's table for other drivers, or 0.
 public _vctestd_find
@@ -75,10 +77,27 @@ BeginProc VCTESTD_DeviceIoControl
     je      short Dioc_Start
     cmp     ecx, 2
     je      short Dioc_Result
+    cmp     ecx, 3
+    je      short Dioc_Pat
+    cmp     ecx, 4
+    je      short Dioc_Read_Pat
     xor     eax, eax
     ret
 Dioc_Start:
     call    _vctestd_start
+    xor     eax, eax
+    ret
+Dioc_Pat:
+    mov     eax, [esi.lpvInBuffer]
+    push    dword ptr [eax]
+    call    _vctestd_pat
+    add     esp, 4
+    xor     eax, eax
+    ret
+Dioc_Read_Pat:
+    push    [esi.lpvOutBuffer]
+    call    _vctestd_read_pat
+    add     esp, 4
     xor     eax, eax
     ret
 Dioc_Result:

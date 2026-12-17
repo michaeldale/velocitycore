@@ -16,7 +16,10 @@
  * or a DLL. Doing so ends the job with VC_FAULT. Compile it without stack
  * checks (Open Watcom: -s), because those use FS, which is empty on a worker.
  *
- * NOT FINAL. The interface can change until the first release.
+ * Compatibility. A program built with version 1 works with every later driver,
+ * and with none: then everything runs on the normal processor. A later driver
+ * adds features; ask for them with vcHas, not by the driver's version.
+ * NOT FROZEN YET: version 1 can still change until Velocity9x has tried it.
  */
 
 #include "velocitycore/types.h"
@@ -25,7 +28,10 @@
 extern "C" {
 #endif
 
-#define VC_API_VERSION 0x00000100ul
+#define VC_API_VERSION 0x00010000ul /* major << 16 | minor */
+
+/* For vcHas. */
+#define VC_FEATURE_MEMORY_TYPES 1ul /* vcMemoryTypesChanged does something */
 
 /* Results. Zero means it has not finished. */
 #define VC_PENDING 0ul
@@ -62,6 +68,8 @@ typedef struct VC_INFO {
     vc_u32 reason;         /* why there are none; vcReason gives the text */
     vc_u32 core0_features; /* VC_NEED_* */
     vc_u32 cycles_per_us;
+    vc_u32 driver_features; /* VC_FEATURE_* */
+    vc_u32 reserved;
     struct {
         vc_u32 kind;       /* VC_WORKER_* */
         vc_u32 features;   /* VC_NEED_* */
@@ -69,6 +77,7 @@ typedef struct VC_INFO {
         vc_u32 faults;
         vc_u32 busy_low;   /* cycles spent in jobs, 64 bits */
         vc_u32 busy_high;
+        vc_u32 reserved[2];
     } worker[VC_INFO_WORKERS];
 } VC_INFO;
 
@@ -100,6 +109,7 @@ VC_CLIENT *__cdecl vcOpen(vc_u32 api_version);
 void __cdecl vcClose(VC_CLIENT *client); /* ends its jobs and core threads */
 int __cdecl vcGetInfo(VC_CLIENT *client, VC_INFO *info);
 const char *__cdecl vcReason(vc_u32 reason);
+int __cdecl vcHas(VC_CLIENT *client, vc_u32 feature);
 
 /* Memory every core can reach, at the same address in every program. */
 #define VC_ALLOC_CONTIGUOUS 1ul /* physically in one piece, for hardware */
@@ -112,6 +122,15 @@ int __cdecl vcFree(VC_CLIENT *client, void *memory);
  * threads to reach vcThreadWait. Unregister before freeing the memory. */
 int __cdecl vcRegister(VC_CLIENT *client, void *memory, vc_u32 bytes);
 int __cdecl vcUnregister(VC_CLIENT *client, void *memory);
+
+/*
+ * For display drivers. After changing the MTRRs or the PAT of the normal
+ * processor, for example to make video memory write-combining, this gives the
+ * other cores the same settings. Waits for running jobs to finish and core
+ * threads to reach vcThreadWait. Memory registered before a page table change
+ * must be registered again. 0: not done within 5 seconds.
+ */
+int __cdecl vcMemoryTypesChanged(VC_CLIENT *client);
 
 /* Starts a job. The VC_JOB must stay until it has finished. With no worker it
  * runs here, before this returns. Gives job->result: VC_PENDING if started. */

@@ -29,6 +29,8 @@
 #define VELCORE_BUSY 8ul
 #define VELCORE_NOT_STARTED 9ul
 #define VELCORE_SWITCHED_OFF 10ul /* in the settings */
+#define VELCORE_OTHER_DRIVER 11ul /* GLSMP, smp.vxd or APEMU has the cores */
+#define VELCORE_SUSPENDED 12ul
 
 #define VELCORE_SLEEP_AUTO 0ul  /* MWAIT if it works, else HLT */
 #define VELCORE_SLEEP_HALT 1ul

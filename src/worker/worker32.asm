@@ -56,6 +56,7 @@ W_FINISH        equ 200
 W_WAITING       equ 204
 W_NMIS_SENT     equ 240
 W_NMIS_SEEN     equ 244
+W_SETTINGS_SEEN equ 248
 W_TSS           equ 256
 W_SIZE          equ 4000h
 
@@ -65,6 +66,7 @@ TSS_EIP         equ 20h
 S_BACK16        equ 208h
 S_MSR_COUNT     equ 210h
 S_WORK          equ 214h                ; raised when a job is added
+S_GENERATION    equ 218h                ; raised when the settings change
 S_MSRS          equ 220h                ; {number, low, high, 0}
 
 ; struct vc_slot, include\velocitycore\driver.h
@@ -139,6 +141,7 @@ idle:
         mov     eax, [ebx+W_REQUEST]
         cmp     eax, [ebx+W_DONE]
         jne     request
+        call    new_settings
         mov     edx, [ebx+W_SHARED]
         mov     eax, [edx+S_WORK]
         mov     [ebx+W_SEEN_WORK], eax
@@ -329,6 +332,14 @@ service:
         mov     ebp, esp
         cmp     eax, CALL_WAIT
         je      wait_service
+        test    eax, eax
+        jz      service_finished
+        mov     dword ptr [ebp+8+28], -1 ; a call this driver does not know
+        pop     es
+        pop     ds
+        popad
+        iretd
+service_finished:
         mov     dword ptr [ebx+W_RESULT], RESULT_DONE
         jmp     job_end
 
@@ -347,6 +358,7 @@ wait_service:
 wait_loop:
         cmp     dword ptr [ebx+W_ABORT], 0
         jne     wait_ended
+        call    new_settings
         cmp     dword ptr [edi+SLOT_PAUSE], 0
         jne     wait_sleep
         cmp     esi, [edi+SLOT_SIGNAL]
@@ -414,6 +426,25 @@ wait_ended:
         mov     eax, [ebx+W_ABORT]
         mov     [ebx+W_RESULT], eax
         jmp     job_end
+
+; The memory type settings again, if core 0's have changed. Only between jobs, or
+; in a core thread's wait. Keeps EBX, ESI, EDI and EBP.
+new_settings:
+        mov     edx, [ebx+W_SHARED]
+        mov     eax, [edx+S_GENERATION]
+        cmp     eax, [ebx+W_SETTINGS_SEEN]
+        je      new_settings_done
+        push    eax
+        push    esi
+        push    edi
+        push    ebp
+        call    match_settings
+        pop     ebp
+        pop     edi
+        pop     esi
+        pop     dword ptr [ebx+W_SETTINGS_SEEN]
+new_settings_done:
+        ret
 
 ; Makes this core's MTRRs and PAT equal to core 0's. Intel SDM vol. 3 requires
 ; that, and gives this order ("MTRR Considerations in MP Systems"). Most BIOSes

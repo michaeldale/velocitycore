@@ -22,6 +22,11 @@ it was not tested.
   `velcore.h` and `velcore.lib` (Open Watcom) or the driver's table. With no driver or
   no spare core the same calls run on core 0. `VCTEST.EXE` tests it all. Tested on
   Windows 98 SE in QEMU and VMware. The interface is not final.
+- Later drivers will accept programs built for this interface, and programs can ask for
+  features with `vcHas`. `vcMemoryTypesChanged` gives the cores a display driver's new
+  memory types. The cores are stopped for sleep and started again afterwards, and are left
+  alone if GLSMP.VXD, smp.vxd or APEMU is loaded. Tested on Windows 98 SE in VMware and
+  QEMU; sleep in VMware only.
 - `VELCORE.VXD` installs as a system device. `VCSETUP.EXE` installs, updates and removes
   it, with questions or silently, and never replaces a newer version. Tested on Windows
   98 SE in VMware and QEMU.

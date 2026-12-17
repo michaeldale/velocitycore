@@ -348,7 +348,9 @@ vcClose(vc);
 ```
 
 - Clients load it at run time, so shipping support does not require users to install the driver.
-- The structures carry sizes and an API version. The driver refuses versions it does not know.
+- The structures carry sizes and an API version. A later driver takes programs built for an earlier
+  minor version, and a later program works with an earlier driver
+  ([rules](../decisions/2026-12-17-interface-version-1.md)).
 - Library builds for Open Watcom and MinGW first, as those are what the likely clients use.
 - VxD clients find the driver by name with `Get_DDB` and get a table of functions. This avoids
   needing a device ID from Microsoft.
@@ -451,7 +453,7 @@ updates, disables and removes. Then review contact with the two authors.
 Core discovery, start with timeouts, MWAIT and HLT sleep, parking, settings copy. VMs often hide
 MWAIT, so the HLT path gets tested first.
 *Done when:* 1,000 start and stop cycles, clean restart, shutdown and MS-DOS mode.
-*Passed, 17 Dec 2026:* [record](../decisions/2026-12-17-phase1-start-sleep-stop.md). Suspend and resume are not handled yet.
+*Passed, 17 Dec 2026:* [record](../decisions/2026-12-17-phase1-start-sleep-stop.md). Suspend and resume were added later.
 
 **Phase 2: jobs and core threads (VMs).**
 Both kinds of work, ring 3 and ring 0, memory registration, several clients, faults, timeouts,
@@ -507,6 +509,7 @@ SDK with two samples, documentation, public repository, then offer adapters to o
 
 ## 12. Related
 
+- Interface: [version 1 and how it may grow](../decisions/2026-12-17-interface-version-1.md)
 - Phase 3 results: [setup and panel](../decisions/2026-12-17-phase3-setup-and-panel.md)
 - Phase 2 results: [jobs and core threads](../decisions/2026-12-17-phase2-jobs.md)
 - Phase 1 results: [start, sleep, stop](../decisions/2026-12-17-phase1-start-sleep-stop.md)

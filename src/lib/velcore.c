@@ -48,6 +48,8 @@ struct VC_CLIENT {
     HANDLE driver;
     struct vc_slot *slots;
     vc_u32 slot_count;
+    vc_u32 slot_bytes;
+    vc_u32 driver_features;
     struct shared *shared;
     vc_u32 mwait;
     vc_u32 features; /* of the normal processor */
@@ -82,6 +84,12 @@ static void clear(void *to, vc_u32 bytes)
     while (bytes--) {
         *t++ = 0;
     }
+}
+
+/* The driver says how far apart they are. */
+static struct vc_slot *slot_at(VC_CLIENT *client, vc_u32 index)
+{
+    return (struct vc_slot *)((vc_u8 *)client->slots + index * client->slot_bytes);
 }
 
 static DWORD ask(VC_CLIENT *client, DWORD code, void *in, DWORD in_bytes, void *out,
@@ -301,7 +309,7 @@ VC_CLIENT *__cdecl vcOpen(vc_u32 api_version)
     struct vc_open_reply reply;
     VC_INFO info;
 
-    if (api_version != VC_API_VERSION) {
+    if (api_version >> 16 != VC_API_VERSION >> 16) {
         return NULL;
     }
     client = (VC_CLIENT *)VirtualAlloc(NULL, sizeof *client, MEM_RESERVE | MEM_COMMIT,
@@ -312,14 +320,19 @@ VC_CLIENT *__cdecl vcOpen(vc_u32 api_version)
     client->driver = CreateFileA("\\\\.\\VELCORE", 0, 0, NULL, 0, 0, NULL);
     client->reason = VELCORE_NOT_STARTED;
     if (client->driver != INVALID_HANDLE_VALUE) {
-        DWORD error = ask(client, VC_DIOC_OPEN, &api_version, sizeof api_version, &reply,
-                          sizeof reply);
+        DWORD error;
 
+        clear(&reply, sizeof reply); /* an older driver fills in less */
+        clear(&info, sizeof info);
+        error = ask(client, VC_DIOC_OPEN, &api_version, sizeof api_version, &reply,
+                    sizeof reply);
         if (!error) {
             client->slots = reply.slots;
             client->slot_count = reply.slot_count;
             client->mwait = reply.mwait;
-            client->shared = (struct shared *)(reply.slots + reply.slot_count);
+            client->slot_bytes = reply.slot_bytes;
+            client->driver_features = reply.features;
+            client->shared = (struct shared *)reply.scratch;
             if (sizeof(struct shared) > reply.scratch_bytes) {
                 error = ERROR_INSUFFICIENT_BUFFER;
             } else if ((error = ask(client, VC_DIOC_INFO, NULL, 0, &info, sizeof info)) == 0 &&
@@ -389,7 +402,8 @@ const char *__cdecl vcReason(vc_u32 reason)
         "the BIOS uses x2APIC mode, which is not supported",
         "the local APIC could not be switched on", "out of memory",
         "the other cores did not answer", "a core could not be parked", "busy",
-        "the driver is not installed or not running", "switched off in VCPANEL"
+        "the driver is not installed or not running", "switched off in VCPANEL",
+        "another multi-core driver is loaded", "the computer is going to sleep"
     };
 
     return reason < sizeof text / sizeof text[0] ? text[reason] : "unknown";
@@ -397,13 +411,41 @@ const char *__cdecl vcReason(vc_u32 reason)
 
 /* ---- jobs ---- */
 
+int __cdecl vcHas(VC_CLIENT *client, vc_u32 feature)
+{
+    return client && client->driver != INVALID_HANDLE_VALUE &&
+           (client->driver_features & feature) == feature;
+}
+
+int __cdecl vcMemoryTypesChanged(VC_CLIENT *client)
+{
+    DWORD began = GetTickCount();
+    vc_u32 in = 1;
+    DWORD error;
+
+    if (!vcHas(client, VC_FEATURE_MEMORY_TYPES)) {
+        return client && client->driver == INVALID_HANDLE_VALUE;
+    }
+    while ((error = ask(client, VC_DIOC_MEMORY_TYPES, &in, sizeof in, NULL, 0)) == ERROR_BUSY) {
+        if (GetTickCount() - began > UNREGISTER_MS) {
+            in = 2;
+            ask(client, VC_DIOC_MEMORY_TYPES, &in, sizeof in, NULL, 0);
+            SetLastError(error);
+            return 0;
+        }
+        in = 0;
+        Sleep(1);
+    }
+    return error == 0;
+}
+
 static vc_u32 claim_slot(VC_CLIENT *client)
 {
     vc_u32 i;
 
     for (i = 0; i < client->slot_count; i++) {
-        if (client->slots[i].state == VC_SLOT_FREE &&
-            claim_locked(&client->slots[i].state, VC_SLOT_FREE, VC_SLOT_CLAIMED) ==
+        if (slot_at(client, i)->state == VC_SLOT_FREE &&
+            claim_locked(&slot_at(client, i)->state, VC_SLOT_FREE, VC_SLOT_CLAIMED) ==
                 VC_SLOT_FREE) {
             return i;
         }
@@ -430,7 +472,7 @@ static vc_u32 start_on_worker(VC_CLIENT *client, VC_FUNCTION fn, void *arg, vc_u
     if (thread) { /* it uses these as soon as it runs */
         submit.flags = VC_SUBMIT_THREAD;
         thread->number = submit.slot;
-        thread->slot = &client->slots[submit.slot];
+        thread->slot = slot_at(client, submit.slot);
     }
     submit.fn = fn;
     submit.arg = arg;
@@ -440,7 +482,7 @@ static vc_u32 start_on_worker(VC_CLIENT *client, VC_FUNCTION fn, void *arg, vc_u
     submit.mxcsr = client->features & VC_NEED_SSE ? sse_control() : 0x1F80ul;
     if (ask(client, VC_DIOC_SUBMIT, &submit, sizeof submit, &result, sizeof result) ||
         result != VC_PENDING) {
-        client->slots[submit.slot].state = VC_SLOT_FREE;
+        slot_at(client, submit.slot)->state = VC_SLOT_FREE;
         return NO_SLOT;
     }
     return submit.slot;
@@ -482,7 +524,7 @@ static int collect(VC_CLIENT *client, VC_JOB *job)
     if (job->result != VC_PENDING) {
         return 1;
     }
-    slot = &client->slots[job->slot];
+    slot = slot_at(client, job->slot);
     if (slot->state != VC_SLOT_FINISHED) {
         return 0;
     }

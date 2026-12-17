@@ -466,6 +466,7 @@ static void prepare_worker(vc_u32 index)
     w->shared = (vc_u32)shared;
     w->start = start_physical;
     w->base_cr3 = velcore_base.physical;
+    w->settings_seen = shared->generation; /* it starts with the present ones */
     w->spin = choice.kind[index] == VC_KIND_CORE ? FIRST_SPIN : 0;
     w->begin = velcore_worker_begin;
     w->next = velcore_worker_next;
@@ -589,6 +590,17 @@ static int begin_core(vc_u32 apic_id, vc_u32 mode, vc_u32 wanted_stage,
     return 0;
 }
 
+/*
+ * Others that start cores. Each would take ours away, or we theirs, without
+ * notice: GLSMP starts every core by broadcast. Names from Glidulator
+ * platform\win98\vxd\glsmp.asm (53210fd), smp.vxd vxd.h (eeca7fa) and APEMU.
+ */
+static int other_driver(void)
+{
+    return velcore_driver_loaded("GLSMP   ") || velcore_driver_loaded("SMP     ") ||
+           velcore_driver_loaded("APBRIDGE");
+}
+
 static vc_u32 start_cores(const struct velcore_start_request *request)
 {
     vc_u32 result;
@@ -598,6 +610,9 @@ static vc_u32 start_cores(const struct velcore_start_request *request)
 
     if (report.running) {
         return VELCORE_OK;
+    }
+    if (other_driver()) {
+        return VELCORE_OTHER_DRIVER;
     }
     result = discover();
     if (result != VELCORE_OK) {
@@ -954,13 +969,53 @@ void velcore_cores_halt(vc_u32 index)
     wait_us(100);
 }
 
+void velcore_cores_new_settings(void)
+{
+    struct velcore_shared *shared = (struct velcore_shared *)(block + PAGE_SHARED * 4096);
+
+    note_settings(shared);
+    shared->generation++; /* last: a worker reads the list when this changes */
+}
+
+int velcore_cores_have_settings(void)
+{
+    const struct velcore_shared *shared =
+        (const struct velcore_shared *)(block + PAGE_SHARED * 4096);
+    vc_u32 i;
+
+    for (i = 0; report.running && i < report.count; i++) {
+        if (worker(i)->state == VELCORE_WORKER_IDLE &&
+            worker(i)->settings_seen != shared->generation) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+void velcore_cores_wake_all(void)
+{
+    vc_u32 i;
+
+    ((struct velcore_shared *)(block + PAGE_SHARED * 4096))->work++;
+    for (i = 0; i < report.count; i++) {
+        struct velcore_worker *w = worker(i);
+
+        if (w->state == VELCORE_WORKER_IDLE && exchange(&w->asleep, 0)) {
+            w->bell++;
+            if (!w->use_mwait) {
+                velcore_cores_nudge(i);
+            }
+        }
+    }
+}
+
 int velcore_cores_restart(vc_u32 index)
 {
     vc_u32 took;
     int done;
 
-    if (working || !report.running) {
-        return 0;
+    if (working || !report.running || other_driver()) {
+        return 0; /* a driver loaded since may have taken the core */
     }
     working = 1;
     velcore_cores_halt(index); /* what it uses is about to be cleared */

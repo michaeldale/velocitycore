@@ -73,7 +73,8 @@ static const char *reason_text(vc_u32 reason)
         "The BIOS uses x2APIC mode, which is not supported",
         "The local APIC could not be switched on", "Out of memory",
         "The other cores did not answer", "A core could not be parked", "Busy",
-        "Ready. No program is using it", "Switched off"
+        "Ready. No program is using it", "Switched off",
+        "Another multi-core driver is loaded (GLSMP, smp.vxd or APEMU)", "Going to sleep"
     };
 
     return reason < sizeof text / sizeof text[0] ? text[reason] : "Unknown problem";
@@ -102,7 +103,7 @@ static int look(void)
     if (driver != INVALID_HANDLE_VALUE) {
         memset(&status, 0, sizeof status);
         have_status = ask(VC_DIOC_STATUS, &status, sizeof status) == 0 &&
-                      status.bytes == sizeof status;
+                      status.bytes >= VC_STATUS_V1;
         CloseHandle(driver);
         driver = INVALID_HANDLE_VALUE;
     }
@@ -591,6 +592,8 @@ static int save_report(void)
                 status.mwait ? "MWAIT" : "HLT or not started");
         fprintf(f, "Settings: off %lu, most workers %lu, hyperthreads %lu\n", status.off,
                 status.max_workers, status.threads);
+        fprintf(f, "Times the computer slept since the driver was loaded: %lu\n",
+                status.suspends);
         for (i = 0; i < status.available && i < VC_MAX_WORKERS; i++) {
             fprintf(f, "Worker %lu: %s, state %lu, features %lX, %lu jobs, %lu faults\n",
                     i + 1, kind_text(status.worker[i].kind), status.worker[i].state,

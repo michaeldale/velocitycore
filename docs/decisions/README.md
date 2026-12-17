@@ -17,6 +17,8 @@ Date: YYYY-MM-DD
 ## Consequences
 ```
 
+- [2026-12-17 A program built for interface version 1 keeps working with later drivers,
+  and with none](2026-12-17-interface-version-1.md)
 - [2026-12-17 Setup updates the driver without a restart, and a panel shows and controls
   the cores](2026-12-17-phase3-setup-and-panel.md)
 - [2026-12-17 Programs and drivers can run jobs and core threads on other cores, and bad

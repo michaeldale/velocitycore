@@ -6,6 +6,9 @@ Status: open, last updated 2026-12-17
 
 In VMs only, on Windows 98 SE, 2026-12-17. Nothing has run on a real machine.
 
+- The interface can grow without breaking older programs, display drivers can pass on new
+  memory types, the cores survive sleep in VMware, and they are left alone when another
+  multi-core driver is loaded. [Record](decisions/2026-12-17-interface-version-1.md)
 - `VCSETUP.EXE` installs, updates without a restart, refuses to go back to an older version, and
   removes. `VCPANEL.EXE` shows the cores and their load, with a taskbar icon, settings, a test
   and a report. [Record](decisions/2026-12-17-phase3-setup-and-panel.md)
@@ -40,9 +43,9 @@ From reading their source and documents on 2026-12-17:
 
 | Question | Answered in |
 |---|---|
-| Do suspend and resume work with cores running? Not handled yet. | Before release |
+| Do cores come back after a real sleep? Tried only in VMware. | Hardware gate |
+| Is anything missing in the interface for Velocity9x? Then freeze version 1. | Velocity9x trial |
 | Other values of the worker limit and hyperthread settings | Before testers use it |
-| Refuse to run beside GLSMP.VXD, smp.vxd or APEMU | Before testers use it |
 | Does it all hold with KernelEx installed? | Before testers use it |
 | A MinGW version of the library | Before release |
 | Can a driver hear of a finished job sooner than 20 ms? | When a driver needs it |

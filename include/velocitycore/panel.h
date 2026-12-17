@@ -43,6 +43,9 @@ struct vc_status {
         vc_u32 busy_low;   /* cycles, with the job that runs now */
         vc_u32 busy_high;
     } worker[VC_MAX_WORKERS];
+    vc_u32 suspends;       /* times the machine slept */
 };
+
+#define VC_STATUS_V1 504 /* without suspends */
 
 #endif
