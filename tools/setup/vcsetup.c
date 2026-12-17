@@ -5,7 +5,8 @@
  *   VCSETUP /driver    the same, the driver only, for other products' setups
  *   VCSETUP /remove
  *   VCSETUP /list      shows the installed VelocityCore devices
- * With an option it shows no window. Writes VCSETUP.LOG beside the program.
+ * With an option it shows no window. Writes VCSETUP.LOG beside the program, or
+ * in the temporary folder if it cannot.
  * Exit code: 0 done, 1 failed, 3 done but Windows must restart.
  *
  * SETUPAPI.DLL is loaded by hand: Windows 95 may not have these functions.
@@ -52,17 +53,29 @@ static get_params_fn get_params;
 static set_class_params_fn set_class_params;
 static destroy_list_fn destroy_list;
 
-static FILE *record;
+static FILE *record; /* 0 if there is nowhere to write it */
+static char record_path[MAX_PATH + 16];
 static int must_restart;
 
 static void say(const char *format, ...)
 {
     va_list arguments;
 
+    if (!record) {
+        return;
+    }
     va_start(arguments, format);
     vfprintf(record, format, arguments);
     va_end(arguments);
     fflush(record);
+}
+
+static void end_record(void)
+{
+    if (record) {
+        fclose(record);
+        record = NULL;
+    }
 }
 
 /* Reports a step and hands its result on. */
@@ -267,7 +280,150 @@ static BOOL load_config_manager(locate_fn *locate, reenumerate_fn *reenumerate)
     return *locate && *reenumerate;
 }
 
+/* ---- files ---- */
+
+/*
+ * Puts a new file in place of an old one so that a failure leaves the old one:
+ * the copy is complete before the old file goes. Files from a CD are read-only,
+ * and CopyFile keeps that, so it is taken off.
+ */
+static void waiting_name(const char *to, char *name)
+{
+    strcpy(name, to);
+    strcpy(strrchr(name, '.'), ".NEW");
+}
+
+static void remove_file(const char *path)
+{
+    SetFileAttributes(path, FILE_ATTRIBUTE_NORMAL);
+    DeleteFile(path);
+}
+
+static BOOL bring_file(const char *from, const char *to)
+{
+    char name[MAX_PATH + 40];
+
+    waiting_name(to, name);
+    remove_file(name);
+    if (!CopyFile(from, name, FALSE)) {
+        DWORD error = GetLastError();
+
+        remove_file(name); /* a full disk leaves part of it */
+        SetLastError(error);
+        return FALSE;
+    }
+    SetFileAttributes(name, FILE_ATTRIBUTE_NORMAL);
+    return TRUE;
+}
+
+static BOOL place_file(const char *to)
+{
+    char name[MAX_PATH + 40];
+
+    waiting_name(to, name);
+    remove_file(to);
+    if (!MoveFile(name, to)) {
+        DWORD error = GetLastError();
+
+        remove_file(name);
+        SetLastError(error);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/*
+ * WININIT.INI tells Windows what to delete at its next start: one NUL= line for
+ * each file, all in [rename]. The profile functions see only the first of them
+ * and would overwrite what another program has put there, so this works on the
+ * text. Adds our line, or takes exactly ours out. FALSE: it was not there.
+ */
+static BOOL change_delete_order(const char *path, BOOL add)
+{
+    char ini[MAX_PATH + 16];
+    char temporary[MAX_PATH + 16];
+    char order[MAX_PATH + 8];
+    char short_name[MAX_PATH];
+    char line[600];
+    FILE *from;
+    FILE *to;
+    BOOL in_rename = FALSE;
+    BOOL added = FALSE;
+    BOOL found = FALSE;
+
+    if (!GetShortPathName(path, short_name, sizeof short_name)) {
+        return FALSE;
+    }
+    sprintf(order, "NUL=%s", short_name);
+    GetWindowsDirectory(ini, MAX_PATH);
+    strcpy(temporary, ini);
+    strcat(ini, "\\WININIT.INI");
+    strcat(temporary, "\\WININIT.VC");
+    WritePrivateProfileString(NULL, NULL, NULL, ini); /* empties Windows' copy */
+    from = fopen(ini, "r");
+    if (!from && !add) {
+        return FALSE;
+    }
+    to = fopen(temporary, "w");
+    if (!to) {
+        if (from) {
+            fclose(from);
+        }
+        return FALSE;
+    }
+    while (from && fgets(line, sizeof line, from)) {
+        char text[600];
+        char *end;
+
+        strcpy(text, line);
+        for (end = text + strlen(text); end > text && (unsigned char)end[-1] <= ' ';) {
+            *--end = 0;
+        }
+        if (text[0] == '[') {
+            in_rename = stricmp(text, "[rename]") == 0;
+        }
+        if (in_rename && stricmp(text, order) == 0) {
+            found = TRUE;
+            continue;
+        }
+        fputs(line, to);
+        if (text[0] == '[' && in_rename && add && !added) {
+            fprintf(to, "%s\n", order);
+            added = TRUE;
+        }
+    }
+    if (add && !added) {
+        fprintf(to, "[rename]\n%s\n", order);
+    }
+    if (from) {
+        fclose(from);
+    }
+    if (fclose(to) != 0) {
+        remove_file(temporary);
+        return FALSE;
+    }
+    if (add || found) {
+        remove_file(ini);
+        MoveFile(temporary, ini);
+    } else {
+        remove_file(temporary);
+    }
+    return add || found;
+}
+
 /* ---- the driver ---- */
+
+/* Windows starts it in its own time. Without this wait, a program run straight
+ * after a silent setup would not find it. */
+static BOOL wait_until_running(DWORD version)
+{
+    int i;
+
+    for (i = 0; i < 50 && running_version() != version; i++) {
+        Sleep(100);
+    }
+    return running_version() == version;
+}
 
 /*
  * Takes the device out of use, changes the file and puts it back. If a program
@@ -282,11 +438,15 @@ static BOOL update_driver(const char *from, DWORD version)
     locate_fn locate;
     reenumerate_fn reenumerate;
     char to[MAX_PATH + 16];
-    int i;
+    BOOL placed;
 
     if (!step("Find Configuration Manager",
               load_config_manager(&locate, &reenumerate))) {
         return FALSE;
+    }
+    driver_path(to);
+    if (!step("Copy the driver", bring_file(from, to))) {
+        return FALSE; /* nothing has been touched */
     }
     if (!may_remove || !remove_node) {
         say("Windows cannot stop the driver here\n");
@@ -307,15 +467,13 @@ static BOOL update_driver(const char *from, DWORD version)
     if (list != INVALID_HANDLE_VALUE) {
         destroy_list(list);
     }
-    driver_path(to);
-    if (!step("Copy the driver", CopyFile(from, to, FALSE))) {
+    placed = step("Put it in place", place_file(to));
+    /* Also after a failure, or the driver would stay stopped. */
+    step("Start it", locate(&root, NULL, 0) == 0 && reenumerate(root, 0) == 0);
+    if (!placed) {
         return FALSE;
     }
-    step("Start it", locate(&root, NULL, 0) == 0 && reenumerate(root, 0) == 0);
-    for (i = 0; i < 50 && running_version() != version; i++) {
-        Sleep(100); /* Windows starts it in its own time */
-    }
-    if (running_version() != version) {
+    if (!wait_until_running(version)) {
         say("The old version runs until Windows restarts\n");
         must_restart = 1;
     }
@@ -347,7 +505,7 @@ static BOOL add_driver(const char *from)
         return FALSE;
     }
     driver_path(to);
-    if (!step("Copy the driver", CopyFile(from, to, FALSE)) ||
+    if (!step("Copy the driver", bring_file(from, to) && place_file(to)) ||
         !step("Create the driver key", create_numbered(CLASS_KEY, &key, driver))) {
         return FALSE;
     }
@@ -380,6 +538,8 @@ static BOOL add_driver(const char *from)
     say("Device %s, driver key %s\n", device, driver_name);
     if (!step("Start it", locate(&root, NULL, 0) == 0 && reenumerate(root, 0) == 0)) {
         must_restart = 1; /* the entries are complete, so the next start loads it */
+    } else if (!step("It runs", wait_until_running(file_version(from)))) {
+        must_restart = 1;
     }
     return TRUE;
 }
@@ -409,7 +569,13 @@ static BOOL install_driver(const char *folder)
         return TRUE;
     }
     if (theirs == ours) {
+        DWORD running = running_version();
+
         say("The driver is up to date\n");
+        if (running && running != ours) { /* after an update that could not stop it */
+            say("The old version runs until Windows restarts\n");
+            must_restart = 1;
+        }
         return TRUE;
     }
     return update_driver(from, ours);
@@ -418,7 +584,8 @@ static BOOL install_driver(const char *folder)
 /* ---- the panel and tools ---- */
 
 static const char *const tools[] = {
-    "VCPANEL.EXE", "VCTEST.EXE", "VCTESTD.VXD", "VCSURVEY.EXE", "VCSURVEY.VXD", "VCSETUP.EXE"
+    "VCPANEL.EXE", "VCTEST.EXE", "VCTESTD.VXD", "VCSURVEY.EXE", "VCSURVEY.VXD", "VCDEMO.EXE",
+    "VCSETUP.EXE"
 };
 #define TOOLS ((int)(sizeof tools / sizeof tools[0]))
 #define UNINSTALL_KEY "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\VelocityCore"
@@ -535,7 +702,8 @@ static BOOL install_tools(const char *folder)
     for (i = 0; i < TOOLS; i++) {
         sprintf(from, "%s\\%s", folder, tools[i]);
         sprintf(text, "%s\\%s", to, tools[i]);
-        if (GetFileAttributes(from) != 0xFFFFFFFFul && !CopyFile(from, text, FALSE)) {
+        if (GetFileAttributes(from) != 0xFFFFFFFFul && 
+            !(bring_file(from, text) && place_file(text))) {
             say("Copy %s: FAILED, error %lu\n", tools[i], GetLastError());
             worked = FALSE;
         }
@@ -543,16 +711,9 @@ static BOOL install_tools(const char *folder)
     step("Copy the panel and tools", worked);
     /* A removal may have left Windows an order to delete the old setup program
      * at its next start, which would now hit the new one. */
-    {
-        char order[MAX_PATH];
-        char mine[MAX_PATH];
-
-        sprintf(text, "%s\\VCSETUP.EXE", to);
-        GetPrivateProfileString("rename", "NUL", "", order, sizeof order, "WININIT.INI");
-        if (GetShortPathName(text, mine, sizeof mine) && stricmp(order, mine) == 0) {
-            WritePrivateProfileString("rename", "NUL", NULL, "WININIT.INI");
-            say("An old order to delete the setup program was withdrawn\n");
-        }
+    sprintf(text, "%s\\VCSETUP.EXE", to);
+    if (change_delete_order(text, FALSE)) {
+        say("An old order to delete the setup program was withdrawn\n");
     }
     step("Add it to the Start menu", make_shortcut(target, to));
     if (RegCreateKeyEx(HKEY_LOCAL_MACHINE, UNINSTALL_KEY, 0, NULL, 0, KEY_ALL_ACCESS, NULL,
@@ -584,13 +745,14 @@ static void remove_tools(void)
     for (i = 0; i < TOOLS; i++) {
         sprintf(file, "%s\\%s", at, tools[i]);
         if (stricmp(file, self) != 0) {
-            DeleteFile(file);
+            remove_file(file);
         }
     }
     {
-        static const char *const written[] = { "VCTEST.TXT", "VCSURVEY.TXT", "VCREPORT.TXT" };
+        static const char *const written[] = { "VCTEST.TXT", "VCSURVEY.TXT", "VCREPORT.TXT",
+                                               "VCDEMO.TXT" };
 
-        for (i = 0; i < 3; i++) {
+        for (i = 0; i < 4; i++) {
             sprintf(file, "%s\\%s", at, written[i]);
             DeleteFile(file);
         }
@@ -606,12 +768,9 @@ static void remove_tools(void)
     }
     sprintf(file, "%s\\VCSETUP.EXE", at);
     if (stricmp(file, self) == 0) {
-        char short_name[MAX_PATH];
-
         /* A running program cannot delete itself. Windows does it at the next
          * start, which is no reason to ask for one. */
-        GetShortPathName(file, short_name, sizeof short_name);
-        WritePrivateProfileString("rename", "NUL", short_name, "WININIT.INI");
+        change_delete_order(file, TRUE);
     } else {
         sprintf(file, "%s\\VCSETUP.LOG", at);
         DeleteFile(file);
@@ -621,6 +780,17 @@ static void remove_tools(void)
 }
 
 /* ---- with a person ---- */
+
+static BOOL panel_missing(const char *folder)
+{
+    char ours[MAX_PATH + 24];
+    char theirs[MAX_PATH + 24];
+
+    sprintf(ours, "%s\\VCPANEL.EXE", folder);
+    program_folder(theirs);
+    strcat(theirs, "\\VCPANEL.EXE");
+    return file_version(ours) > file_version(theirs);
+}
 
 static const char *choose(const char *folder)
 {
@@ -640,6 +810,11 @@ static const char *choose(const char *folder)
                                "use the processor cores Windows leaves idle.",
                 VC_VERSION_STRING);
         return MessageBox(NULL, text, "VelocityCore setup", MB_YESNO | MB_ICONQUESTION) ==
+                       IDYES ? "/install" : "";
+    }
+    if (theirs && panel_missing(folder)) { /* another product brought the driver */
+        return MessageBox(NULL, "The VelocityCore driver is installed. Add its control panel and "
+                          "test programs?", "VelocityCore setup", MB_YESNO | MB_ICONQUESTION) ==
                        IDYES ? "/install" : "";
     }
     if (!theirs) {
@@ -683,10 +858,11 @@ static BOOL remove_driver(void)
      * then get this old copy, not its own. */
     GetSystemDirectory(file, MAX_PATH);
     strcat(file, "\\VELCORE.VXD");
-    if (GetFileAttributes(file) != 0xFFFFFFFFul) {
+    if (worked && GetFileAttributes(file) != 0xFFFFFFFFul) {
+        SetFileAttributes(file, FILE_ATTRIBUTE_NORMAL);
         worked &= step("Delete the driver file", DeleteFile(file));
     }
-    return worked && count > 0;
+    return worked;
 }
 
 int main(int argc, char **argv)
@@ -703,9 +879,12 @@ int main(int argc, char **argv)
         *name = 0;
     }
     SetCurrentDirectory(folder);
-    record = fopen("VCSETUP.LOG", "w");
-    if (!record) {
-        return 1;
+    sprintf(record_path, "%s\\VCSETUP.LOG", folder);
+    record = fopen(record_path, "w");
+    if (!record) { /* run from a CD */
+        GetTempPath(MAX_PATH, record_path);
+        strcat(record_path, "VCSETUP.LOG");
+        record = fopen(record_path, "w");
     }
     say("VCSETUP " VC_VERSION_STRING " %s\n", action);
     if (load_setupapi()) {
@@ -713,14 +892,14 @@ int main(int argc, char **argv)
             person = TRUE;
             action = choose(folder);
             if (!action[0]) {
-                fclose(record);
+                end_record();
                 return 0;
             }
         } else if (stricmp(action, "/uninstall") == 0) { /* from Control Panel */
             person = TRUE;
             if (MessageBox(NULL, "Remove VelocityCore from this computer?",
                            "VelocityCore setup", MB_YESNO | MB_ICONQUESTION) != IDYES) {
-                fclose(record);
+                end_record();
                 return 0;
             }
             action = "/remove";
@@ -730,8 +909,11 @@ int main(int argc, char **argv)
         } else if (stricmp(action, "/driver") == 0) {
             worked = install_driver(folder);
         } else if (stricmp(action, "/remove") == 0) {
-            remove_tools();
+            /* The tools last: they have the way to try again. */
             worked = remove_driver();
+            if (worked) {
+                remove_tools();
+            }
         } else if (stricmp(action, "/list") == 0) {
             worked = list_devices() >= 0;
         } else {
@@ -739,9 +921,13 @@ int main(int argc, char **argv)
         }
     }
     say("Result: %s\n", worked ? "done" : "failed");
-    fclose(record);
+    end_record();
     if (person) {
-        MessageBox(NULL, !worked ? "It did not work. VCSETUP.LOG, beside this program, says why."
+        char trouble[MAX_PATH + 80];
+
+        sprintf(trouble, "It did not work. %s says why.",
+                record_path[0] ? record_path : "Nothing");
+        MessageBox(NULL, !worked ? trouble
                    : must_restart ? "Done. Please restart Windows to finish."
                    : stricmp(action, "/remove") == 0 ? "VelocityCore was removed."
                    : "Done. VelocityCore is in the Start menu, under Programs.",

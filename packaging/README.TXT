@@ -1,0 +1,63 @@
+VelocityCore @VERSION@, test version
+Build @BUILD@
+
+Windows 95, 98 and Me use one processor core, however many there are.
+VelocityCore starts the others, for programs written for it. It does not make
+existing programs or games faster.
+
+PLEASE READ FIRST
+
+  This is a test version for Windows 98 Second Edition. So far it has run in
+  virtual machines only. On a real computer it can lock up Windows.
+  Use a computer whose contents you can lose, or make a backup first.
+
+  Do not use it together with GLSMP.VXD (Glidulator), smp.vxd or APEMU.
+
+INSTALL
+
+  1. Copy this folder to the hard disk.
+  2. Run VCSETUP.EXE and answer Yes.
+  3. Open VelocityCore from the Start menu, under Programs.
+
+  The panel shows how many extra cores were found. They sleep until a program
+  needs them. With one core there is nothing to start. That is not an error.
+
+TEST
+
+  1. In the panel, press Test. It takes about half a minute.
+  2. Run VCDEMO.EXE. Press 1, 2 and 3. The title shows the pictures drawn each
+     second with one core, with jobs, and with core threads.
+  3. In the panel, press Save report. Send us VCREPORT.TXT, from
+     C:\Program Files\VelocityCore, and tell us:
+       - which computer or mainboard, and which processor
+       - the three numbers from VCDEMO
+       - anything that went wrong, and what you did just before it
+
+  The report has no names, files or addresses of yours.
+
+REMOVE
+
+  Control Panel, Add/Remove Programs, VelocityCore. No restart is needed.
+
+IF WINDOWS LOCKS UP
+
+  Switch the computer off and on. The cores are started by programs, never
+  while Windows starts, so it should start normally. Then open the panel, take
+  the tick away from "Use the extra cores" and press Apply, or remove it.
+
+IF WINDOWS DOES NOT START
+
+  Hold Ctrl while the computer starts and choose Safe mode. VelocityCore is not
+  loaded there. Open Control Panel, System, Device Manager, System devices,
+  and remove "VelocityCore multi-core driver".
+
+  If Safe mode does not work either, choose Command prompt only and type
+     DEL C:\WINDOWS\SYSTEM\VELCORE.VXD
+
+OTHER PROGRAMS HERE
+
+  VCTEST.EXE    the full test, with many options
+  VCSURVEY.EXE  writes what the computer has to VCSURVEY.TXT. Changes nothing
+  VELCORE.INF   to install by hand with Add New Hardware, Have Disk
+
+This is unfinished work, given for testing only. Please do not pass it on.

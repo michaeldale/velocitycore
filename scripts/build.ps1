@@ -129,7 +129,7 @@ function Build-Vxd([string]$Name, [string]$Source) {
     )
 }
 
-function Build-Program([string]$Name, [string]$System, [string]$Folder, [string[]]$Sources, [string[]]$Options = @(), [string]$Library) {
+function Build-Program([string]$Name, [string]$System, [string]$Folder, [string[]]$Sources, [string[]]$Options = @(), [string]$Library, [string]$Resource) {
     $arguments = @("-zq", "-wx", "-we", "-bt=nt", "-l=$System", "-5r",
         "-i=$(Join-Path $repoRoot 'include')", "-dVC_BUILD_ID=`"$buildId`"",
         "-fe=$(Join-Path $Folder "$Name.EXE")")
@@ -138,6 +138,12 @@ function Build-Program([string]$Name, [string]$System, [string]$Folder, [string[
     $arguments += $Sources | ForEach-Object { Join-Path $repoRoot $_ }
     if ($Library) { $arguments += $Library -split ' ' }
     Invoke-Tool "Compiling $Name" "$watcom\binnt64\wcl386.exe" $arguments
+    if ($Resource) { # the icon, and for the panel the logo
+        $script = Join-Path $repoRoot $Resource
+        Invoke-Tool "Adding resources to $Name" "$watcom\binnt64\wrc.exe" @("-q", "-bt=nt",
+            "-i=$(Split-Path -Parent $script)", "-fo=$(Join-Path $work "$Name.res")", $script,
+            (Join-Path $Folder "$Name.EXE"))
+    }
 }
 
 Build-Program "test_topology" "nt" $work @("tests\host\test_topology.c", "src\common\topology.c")
@@ -178,10 +184,11 @@ if (Test-Path -LiteralPath $library) { Remove-Item -LiteralPath $library }
 Invoke-Tool "Making velcore.lib" "$watcom\binnt64\wlib.exe" @("-q", "-n", "-b", $library, "+$libraryObject")
 # -s: a stack check reads FS, which a worker does not have.
 Build-Program "VCTEST" "nt" $Output @("tools\diag\vctest.c") @("-s") $library
-Build-Program "VCPANEL" "nt_win" $Output @("tools\panel\vcpanel.c")
+Build-Program "VCDEMO" "nt_win" $Output @("samples\vcdemo.c") @("-s", "-ox") $library "logo\icon.rc"
+Build-Program "VCPANEL" "nt_win" $Output @("tools\panel\vcpanel.c") -Resource "tools\panel\vcpanel.rc"
 Build-Program "VCSTAT" "nt" $Output @("tools\diag\vcstat.c")
 Build-Program "VCCORES" "nt" $Output @("tools\diag\vccores.c")
-Build-Program "VCSETUP" "nt_win" $Output @("tools\setup\vcsetup.c") @() "ole32.lib uuid.lib"
+Build-Program "VCSETUP" "nt_win" $Output @("tools\setup\vcsetup.c") @() "ole32.lib uuid.lib" "logo\icon.rc"
 
 $inf = Get-Content -Raw -LiteralPath (Join-Path $repoRoot "packaging\VELCORE.INF")
 $inf = $inf.Replace("@DATE@", (Get-Date -Format "MM/dd/yyyy").Replace("-", "/")).Replace("@VERSION@", "$Version.0")

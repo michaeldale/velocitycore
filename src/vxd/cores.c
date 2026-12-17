@@ -595,7 +595,7 @@ static int begin_core(vc_u32 apic_id, vc_u32 mode, vc_u32 wanted_stage,
  * notice: GLSMP starts every core by broadcast. Names from Glidulator
  * platform\win98\vxd\glsmp.asm (53210fd), smp.vxd vxd.h (eeca7fa) and APEMU.
  */
-static int other_driver(void)
+int velcore_cores_other_driver(void)
 {
     return velcore_driver_loaded("GLSMP   ") || velcore_driver_loaded("SMP     ") ||
            velcore_driver_loaded("APBRIDGE");
@@ -611,7 +611,7 @@ static vc_u32 start_cores(const struct velcore_start_request *request)
     if (report.running) {
         return VELCORE_OK;
     }
-    if (other_driver()) {
+    if (velcore_cores_other_driver()) {
         return VELCORE_OTHER_DRIVER;
     }
     result = discover();
@@ -745,7 +745,7 @@ static vc_u32 stop_cores(void)
     vc_u32 wanted = 0;
     vc_u32 i;
 
-    if (!report.running) {
+    if (!report.running || velcore_jobs_taken()) {
         return VELCORE_OK;
     }
     velcore_jobs_stopping();
@@ -963,6 +963,24 @@ void velcore_cores_job_added(void)
     }
 }
 
+/*
+ * Another driver has started the cores for itself. They no longer run our code,
+ * and from now on none of our interrupts may reach them. What they used stays
+ * allocated, in case one of them is only about to be taken.
+ */
+void velcore_cores_abandon(void)
+{
+    report.running = 0;
+    report.result = VELCORE_OTHER_DRIVER;
+    report.blocks_kept++;
+    block = 0;
+    block_handle = 0;
+    start_page = 0;
+    start_handle = 0;
+    stacks = 0;
+    stacks_handle = 0;
+}
+
 void velcore_cores_halt(vc_u32 index)
 {
     send_ipi(choice.apic_id[index], IPI_INIT);
@@ -1014,7 +1032,7 @@ int velcore_cores_restart(vc_u32 index)
     vc_u32 took;
     int done;
 
-    if (working || !report.running || other_driver()) {
+    if (working || !report.running || velcore_cores_other_driver()) {
         return 0; /* a driver loaded since may have taken the core */
     }
     working = 1;
@@ -1067,6 +1085,7 @@ static vc_u32 control(vc_u32 code, const vc_u32 *in, vc_u32 in_bytes, vc_u32 *ou
         *returned = sizeof report;
         return 0;
     case VELCORE_DIOC_CORES_PING:
+        velcore_jobs_taken();
         if (in_bytes < 4 || out_bytes < sizeof *ping || !report.running ||
             in[0] >= report.count || worker(in[0])->state != VELCORE_WORKER_IDLE ||
             worker(in[0])->done != worker(in[0])->request) {

@@ -6,6 +6,8 @@ Status: open, last updated 2026-12-17
 
 In VMs only, on Windows 98 SE, 2026-12-17. Nothing has run on a real machine.
 
+- A package for testers installs, tests and removes as its readme says. A sample draws the
+  same pictures on one core and on several. [Record](decisions/2026-12-17-tester-package.md)
 - The interface can grow without breaking older programs, display drivers can pass on new
   memory types, the cores survive sleep in VMware, and they are left alone when another
   multi-core driver is loaded. [Record](decisions/2026-12-17-interface-version-1.md)
@@ -25,7 +27,8 @@ In VMs only, on Windows 98 SE, 2026-12-17. Nothing has run on a real machine.
   [Record](decisions/2026-12-17-phase0-install.md)
 - Glidulator's driver starts extra cores and runs jobs on them in QEMU and VMware.
   [Record](decisions/2026-12-17-phase0-cores-in-vms.md)
-- The CPU table and topology code passes 64 host checks, the queue and memory rules 70, and the survey tool reads the
+- The CPU table and topology code passes 64 host checks, the queue and memory rules 70,
+  the numbers of the interface 94, and the survey tool reads the
   ACPI and MP tables correctly in both VMs.
 
 ## Known from other projects, not repeated by us
@@ -45,7 +48,6 @@ From reading their source and documents on 2026-12-17:
 |---|---|
 | Do cores come back after a real sleep? Tried only in VMware. | Hardware gate |
 | Is anything missing in the interface for Velocity9x? Then freeze version 1. | Velocity9x trial |
-| Other values of the worker limit and hyperthread settings | Before testers use it |
 | Does it all hold with KernelEx installed? | Before testers use it |
 | A MinGW version of the library | Before release |
 | Can a driver hear of a finished job sooner than 20 ms? | When a driver needs it |

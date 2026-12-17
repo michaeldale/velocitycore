@@ -41,13 +41,15 @@
 
 #define WIDTH 430
 #define LEFT 12
-#define BAR_TOP 76
+#define BAND 66 /* white, with the logo */
+#define BAR_TOP (BAND + 76)
 #define BAR_STEP 18
 #define BAR_LEFT 200
 #define BAR_WIDTH 150
 
 static HWND window;
 static HFONT font;
+static HBITMAP logo;
 static HANDLE driver = INVALID_HANDLE_VALUE;
 static struct vc_status status;
 static int have_status;
@@ -183,7 +185,9 @@ static void measure(void)
     sprintf(head[0], "%s. Driver %lu.%lu.%lu", reason_text(status.reason),
             status.driver_version >> 16, (status.driver_version >> 8) & 255,
             status.driver_version & 255);
-    if (status.off) {
+    if (status.off && status.running) {
+        strcpy(head[1], "Switched off, but a program still uses the extra cores");
+    } else if (status.off) {
         strcpy(head[1], "Windows uses one core. The others are left alone");
     } else if (status.running) {
         sprintf(head[1], "%lu extra core%s running, %lu program%s or driver%s connected",
@@ -208,16 +212,20 @@ static void measure(void)
 
 /* ---- the taskbar icon ---- */
 
-/* One column for each core, up to eight, on a 16 by 16 square. */
-static HICON draw_icon(void)
+/* While the extra cores run: one column for each core, up to eight, on a 16 by 16
+ * square, in the logo's colours but lighter, to be seen on black. Otherwise the
+ * logo. */
+static COLORREF icon_colour(vc_u32 core)
+{
+    return core == 0 ? RGB(255, 128, 0) : core % 2 ? RGB(0, 224, 224) : RGB(176, 128, 255);
+}
+
+static HICON draw_load(void)
 {
     HDC screen = GetDC(NULL);
     HDC dc = CreateCompatibleDC(screen);
     HBITMAP colour = CreateCompatibleBitmap(screen, 16, 16);
     HBITMAP mask = CreateBitmap(16, 16, 1, 1, NULL);
-    HBRUSH back = CreateSolidBrush(RGB(0, 0, 64));
-    HBRUSH bar = CreateSolidBrush(have_status && !status.off ? RGB(0, 224, 0)
-                                                             : RGB(160, 160, 160));
     HGDIOBJ old;
     ICONINFO info;
     RECT r;
@@ -228,7 +236,7 @@ static HICON draw_icon(void)
 
     old = SelectObject(dc, colour);
     SetRect(&r, 0, 0, 16, 16);
-    FillRect(dc, &r, back);
+    FillRect(dc, &r, (HBRUSH)GetStockObject(BLACK_BRUSH));
     for (i = 0; i < columns; i++) {
         vc_u32 high = load[i] == NO_LOAD ? 0 : (load[i] * 14 + 50) / 100;
 
@@ -236,7 +244,12 @@ static HICON draw_icon(void)
         r.right = r.left + (int)(each > 1 ? each - 1 : 1);
         r.bottom = 15;
         r.top = r.bottom - (int)(high ? high : 1);
-        FillRect(dc, &r, bar);
+        {
+            HBRUSH bar = CreateSolidBrush(icon_colour(i));
+
+            FillRect(dc, &r, bar);
+            DeleteObject(bar);
+        }
     }
     SelectObject(dc, mask);
     PatBlt(dc, 0, 0, 16, 16, BLACKNESS);
@@ -246,13 +259,19 @@ static HICON draw_icon(void)
     info.hbmMask = mask;
     info.hbmColor = colour;
     made = CreateIconIndirect(&info);
-    DeleteObject(back);
-    DeleteObject(bar);
     DeleteObject(mask);
     DeleteObject(colour);
     DeleteDC(dc);
     ReleaseDC(NULL, screen);
     return made;
+}
+
+static HICON draw_icon(void)
+{
+    if (!have_status || !status.running) {
+        return (HICON)LoadImage(GetModuleHandle(NULL), MAKEINTRESOURCE(1), IMAGE_ICON, 16, 16, 0);
+    }
+    return draw_load();
 }
 
 static void show_icon(void)
@@ -276,7 +295,8 @@ static void show_icon(void)
     }
     /* Only what can be seen counts as a change: 14 steps for each core. */
     memset(now, 0, sizeof now);
-    now[MAX_BARS] = bars * 4 + (vc_u32)have_status * 2 + status.off;
+    now[MAX_BARS] = bars * 8 + (vc_u32)have_status * 4 + status.off * 2 +
+                    (status.running != 0);
     for (i = 0; i < bars; i++) {
         now[i] = load[i] == NO_LOAD ? 0 : (load[i] * 14 + 50) / 100;
     }
@@ -313,9 +333,31 @@ static int lower_part(void)
     return BAR_TOP + (int)rows * BAR_STEP + 10;
 }
 
+static void paint_logo(HDC dc)
+{
+    HDC from = CreateCompatibleDC(dc);
+    HGDIOBJ old = SelectObject(from, logo);
+    BITMAP size;
+    RECT r;
+
+    SetRect(&r, 0, 0, WIDTH, BAND);
+    FillRect(dc, &r, (HBRUSH)GetStockObject(WHITE_BRUSH));
+    if (logo && GetObject(logo, sizeof size, &size)) {
+        BitBlt(dc, (WIDTH - size.bmWidth) / 2, (BAND - size.bmHeight) / 2, size.bmWidth,
+               size.bmHeight, from, 0, 0, SRCCOPY);
+    }
+    SelectObject(from, old);
+    DeleteDC(from);
+}
+
+/* The logo's colours: Windows' core orange, the others teal and violet. */
+static COLORREF core_colour(vc_u32 core)
+{
+    return core == 0 ? RGB(248, 104, 0) : core % 2 ? RGB(0, 142, 149) : RGB(84, 32, 181);
+}
+
 static void paint(HDC dc)
 {
-    HBRUSH full = CreateSolidBrush(RGB(0, 128, 0));
     HGDIOBJ old = SelectObject(dc, font);
     RECT r;
     char text[160];
@@ -324,7 +366,7 @@ static void paint(HDC dc)
     SetBkColor(dc, GetSysColor(COLOR_BTNFACE));
     SetTextColor(dc, GetSysColor(COLOR_BTNTEXT));
     for (i = 0; i < 3; i++) {
-        SetRect(&r, LEFT, 10 + (int)i * 18, WIDTH - LEFT, 28 + (int)i * 18);
+        SetRect(&r, LEFT, BAND + 10 + (int)i * 18, WIDTH - LEFT, BAND + 28 + (int)i * 18);
         ExtTextOut(dc, r.left, r.top, ETO_OPAQUE | ETO_CLIPPED, &r, head[i],
                    (UINT)strlen(head[i]), NULL);
     }
@@ -346,7 +388,12 @@ static void paint(HDC dc)
             RECT part = r;
 
             part.right = r.left + (int)((r.right - r.left) * level / 100);
-            FillRect(dc, &part, full);
+            {
+                HBRUSH full = CreateSolidBrush(core_colour(i));
+
+                FillRect(dc, &part, full);
+                DeleteObject(full);
+            }
             part.left = part.right;
             part.right = r.right;
             FillRect(dc, &part, (HBRUSH)GetStockObject(WHITE_BRUSH));
@@ -365,7 +412,6 @@ static void paint(HDC dc)
                    (UINT)strlen(text), NULL);
     }
     SelectObject(dc, old);
-    DeleteObject(full);
 }
 
 static void place_controls(void)
@@ -407,7 +453,10 @@ static void refresh(int all)
         place_controls();
         InvalidateRect(window, NULL, TRUE);
     } else if (memcmp(load, shown, sizeof load) || memcmp(head, shown_head, sizeof head)) {
-        InvalidateRect(window, NULL, FALSE);
+        RECT r;
+
+        SetRect(&r, 0, BAND, WIDTH, lower_part()); /* not the logo, nor the controls */
+        InvalidateRect(window, &r, FALSE);
     }
     memcpy(shown, load, sizeof load);
     memcpy(shown_head, head, sizeof head);
@@ -718,6 +767,9 @@ static LRESULT CALLBACK procedure(HWND handle, UINT message, WPARAM w, LPARAM l)
         PAINTSTRUCT p;
 
         BeginPaint(handle, &p);
+        if (p.rcPaint.top < BAND) {
+            paint_logo(p.hdc);
+        }
         paint(p.hdc);
         EndPaint(handle, &p);
         return 0;
@@ -781,6 +833,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show)
     memset(&c, 0, sizeof c);
     c.lpfnWndProc = procedure;
     c.hInstance = instance;
+    c.hIcon = LoadIcon(instance, MAKEINTRESOURCE(1));
     c.hCursor = LoadCursor(NULL, IDC_ARROW);
     c.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     c.lpszClassName = WINDOW_CLASS;
@@ -789,6 +842,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show)
     }
     taskbar_made = RegisterWindowMessage("TaskbarCreated");
     font = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+    logo = LoadBitmap(instance, MAKEINTRESOURCE(2));
     window = CreateWindow(WINDOW_CLASS, TITLE,
                           WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
                           CW_USEDEFAULT, CW_USEDEFAULT, WIDTH, 300, NULL, NULL, instance, NULL);

@@ -1,5 +1,10 @@
 # VelocityCore
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/velocitycore-dark.png">
+  <img src="logo/velocitycore.png" alt="VelocityCore" width="480">
+</picture>
+
 A driver for Windows 9x that lets programs and other drivers use the CPU cores
 Windows leaves idle.
 

@@ -7,6 +7,7 @@
  *   VCTEST /soak N      compare worker results with core 0 for N seconds while
  *                       a second copy uses more memory than the machine has.
  *                       /calm: without that, where Windows may not use a page file
+ *   VCTEST /taken       loads GLSMP.VXD, if it is here, while the cores work
  *   VCTEST /standby     puts the machine to sleep with work on the workers, and
  *                       checks them after somebody has woken it. Also /hibernate
  *   VCTEST /victim      used by the kill test: starts work and never ends
@@ -1269,6 +1270,55 @@ static void test_soak(vc_u32 seconds, int press)
     vcUnregister(vc, own);
 }
 
+/* ---- another driver takes the cores ---- */
+
+/* Loads GLSMP.VXD while our cores work. It only has to be loaded: this driver
+ * must give the cores up, say so, and go on without. */
+static void test_taken(void)
+{
+    static struct work mine;
+    static struct work theirs;
+    VC_JOB stuck[VC_INFO_WORKERS + 1];
+    VC_THREAD *thread;
+    VC_JOB job;
+    HANDLE device;
+    struct ring *r = (struct ring *)vcAlloc(vc, sizeof(struct ring));
+    vc_u32 i;
+
+    memset(r, 0, sizeof *r);
+    for (i = 0; i <= info.workers; i++) { /* the last one has to wait */
+        prepare(&stuck[i], bad_loop, &zero);
+        stuck[i].limit_ms = 600000ul;
+        CHECK(vcSubmit(vc, &stuck[i]) == VC_PENDING);
+    }
+    Sleep(50);
+    device = load_vxd("GLSMP.VXD");
+    if (device == INVALID_HANDLE_VALUE) {
+        printf("  NOT TESTED: GLSMP.VXD is not here (error %lu)\n", GetLastError());
+        for (i = 0; i <= info.workers; i++) {
+            vcCancel(vc, &stuck[i]);
+        }
+        return;
+    }
+    for (i = 0; i <= info.workers; i++) {
+        CHECK(vcWait(vc, &stuck[i], 1000) == VC_LOST);
+    }
+    theirs.seed = mine.seed = 9;
+    prepare(&job, do_work, &theirs);
+    CHECK(vcSubmit(vc, &job) == VC_DONE && job.worker == 0xFFFFFFFFul);
+    do_work(&mine);
+    CHECK(mine.sum == theirs.sum);
+    vcGetInfo(vc, &info);
+    printf("  %lu workers: %s\n", info.workers, vcReason(info.reason));
+    CHECK(info.workers == 0);
+    thread = vcThreadStart(vc, consumer, r, 0); /* a Windows thread now */
+    if (CHECK(thread != NULL)) {
+        CHECK(!vcThreadOnWorker(thread));
+        CHECK(vcThreadStop(thread, 2000) == VC_DONE);
+    }
+    CloseHandle(device);
+}
+
 /* ---- sleep ---- */
 
 static vc_u32 times_slept(void)
@@ -1340,6 +1390,7 @@ int main(int argc, char **argv)
     vc_u32 soak = 0;
     int is_victim = 0;
     int sleep = 0;
+    int taken = 0;
     HANDLE other = INVALID_HANDLE_VALUE;
     int calm = 0;
     int quick = 0;
@@ -1354,6 +1405,8 @@ int main(int argc, char **argv)
             is_victim = 1;
         } else if (stricmp(argv[i], "/pressure") == 0) {
             return pressure();
+        } else if (stricmp(argv[i], "/taken") == 0) {
+            taken = 1;
         } else if (stricmp(argv[i], "/standby") == 0) {
             sleep = 1;
         } else if (stricmp(argv[i], "/hibernate") == 0) {
@@ -1421,7 +1474,11 @@ int main(int argc, char **argv)
                failures ? "FAILED" : "PASSED");
         return failures ? 1 : 2;
     }
-    if (sleep) {
+    if (taken) {
+        printf("taken\n");
+        test_taken();
+        soak = 1; /* nothing else */
+    } else if (sleep) {
         printf("sleep\n");
         test_sleep(sleep == 2);
         soak = 1; /* nothing else */

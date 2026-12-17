@@ -169,6 +169,7 @@ int __cdecl vcThreadWait(VC_THREAD *self);
 void __cdecl vcLock(volatile vc_u32 *lock); /* 0 is free */
 void __cdecl vcUnlock(volatile vc_u32 *lock);
 vc_u32 __cdecl vcAdd(volatile vc_u32 *value, vc_u32 add); /* gives the old value */
+void __cdecl vcRelax(void); /* call it in a loop that waits for another core */
 
 #ifdef __cplusplus
 }

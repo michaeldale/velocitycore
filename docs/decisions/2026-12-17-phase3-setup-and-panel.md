@@ -48,9 +48,7 @@ with the last test and the processor survey. The report has no names or addresse
 
 ## Not done or not tested
 
-- The limit on workers and the hyperthread setting were saved and shown, but a run with other values than
-  the defaults was not made. Switching off and on was.
-- The questions setup asks a person, and Add/Remove Programs, were not clicked through.
+- The other settings, setup's questions and the Control Panel removal: [tested since](2026-12-17-tester-package.md).
 - Device Manager does not show a driver version. The file has no version resource.
 - Detection of GLSMP.VXD, smp.vxd and APEMU, and suspend, from the plan's risk list. Done since.
 - Windows 98, Me and 95.

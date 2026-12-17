@@ -25,6 +25,7 @@
 #define END_US 100000ul
 #define END_AGAIN_US 1000ul
 #define MAX_RESTARTS 3ul
+#define HELD_MS 6000ul /* the library gives up after 5 seconds */
 
 #define ERROR_NOT_ENOUGH_MEMORY 8
 #define ERROR_INVALID_PARAMETER 87
@@ -58,6 +59,7 @@ struct client {
     vc_u32 handle;
     vc_u32 process;
     vc_u32 ready; /* its space fits the present workers */
+    vc_u32 stale; /* a core we no longer control may still be in its code */
     struct velcore_space space;
     struct vc_slot *slots;
     vc_u32 slots_physical;
@@ -78,11 +80,20 @@ struct client {
 
 static struct client clients[VC_MAX_CLIENTS];
 static struct vc_queues queues;
+/* Too large for a ring 0 stack. Used only between velcore_enter and leave. */
+static union {
+    VC_INFO info;
+    struct vc_status status;
+} answer;
 static volatile vc_u32 lock_word;
 static vc_u32 core_threads;  /* waiting or running, of all clients */
 static vc_u32 start_failed;  /* do not try again with each new client */
 static vc_u32 suspended;
 static vc_u32 suspends;
+static vc_u32 types_changing; /* memory types. 1: being given out. 2: and changed again */
+static vc_u32 types_held;     /* core threads are being held for that, since... */
+static vc_u32 types_client;   /* ...this client last asked, at this time */
+static vc_u32 types_asked_ms;
 static vc_u32 restarts[VC_MAX_WORKERS];
 static volatile vc_u32 tick_handle;
 static vc_u32 tick_period;
@@ -313,15 +324,69 @@ vc_u32 __cdecl velcore_worker_waiting(struct velcore_worker *w, vc_u32 waiting)
     return done;
 }
 
+/* Memory can be taken away only while none of the client's code is running.
+ * Core threads are asked to stay at their safe point. ERROR_BUSY: not yet. */
+static int client_at_rest(struct client *client, int asking)
+{
+    vc_u32 i;
+    int rest = 1;
+
+    for (i = 0; i < VC_MAX_JOBS; i++) {
+        struct velcore_job *job = &client->job[i];
+
+        if (job->state != JOB_WAITING && job->state != JOB_RUNNING) {
+            continue;
+        }
+        if (job->what.flags & VC_SUBMIT_THREAD) {
+            client->slots[i].pause = (vc_u32)asking;
+        }
+        if (!job->waiting) {
+            rest = 0;
+        }
+    }
+    return rest;
+}
+
+static void let_threads_go(struct client *client)
+{
+    vc_u32 i;
+
+    client_at_rest(client, 0);
+    for (i = 0; i < VC_MAX_JOBS; i++) {
+        if (client->job[i].state == JOB_RUNNING && client->job[i].waiting) {
+            velcore_cores_nudge(client->job[i].worker);
+        }
+    }
+}
+
+/* Core threads of all clients, held by memory_types. */
+static void release_held(void)
+{
+    vc_u32 i;
+
+    if (types_held) {
+        types_held = 0;
+        for (i = 0; i < VC_MAX_CLIENTS; i++) {
+            if (clients[i].used) {
+                let_threads_go(&clients[i]);
+            }
+        }
+    }
+}
+
 /* ---- ending jobs, on core 0 ---- */
 
 static void end_job(struct velcore_job *job, vc_u32 reason)
 {
-    vc_u32 flags = lock();
+    vc_u32 flags;
     vc_u32 from;
     vc_u32 asked;
     struct velcore_worker *w;
 
+    if (job->state == JOB_RUNNING && velcore_jobs_taken()) {
+        return;
+    }
+    flags = lock();
     if (job->state == JOB_WAITING) {
         vc_queue_remove(&queues, job->client, job->slot);
         finish_job(job, reason, 0, 0);
@@ -360,6 +425,51 @@ static void end_job(struct velcore_job *job, vc_u32 reason)
         finish_job(job, reason, 0, 0);
     }
     unlock(flags);
+}
+
+/*
+ * Looks for another driver that started the cores since we did. GLSMP does that
+ * by broadcast, so ours are gone without a word. Sends them nothing.
+ */
+int velcore_jobs_taken(void)
+{
+    vc_u32 flags;
+    vc_u32 i;
+    vc_u32 n;
+
+    if (!velcore_cores_running() || !velcore_cores_other_driver()) {
+        return 0;
+    }
+    flags = lock();
+    for (i = 0; i < velcore_cores_count(); i++) {
+        velcore_cores_worker(i)->state = VELCORE_WORKER_STOPPED;
+        velcore_cores_worker(i)->job = 0;
+    }
+    for (i = 0; i < VC_MAX_CLIENTS; i++) {
+        if (!clients[i].used) {
+            continue;
+        }
+        clients[i].ready = 0;
+        for (n = 0; n < VC_MAX_JOBS; n++) {
+            struct velcore_job *job = &clients[i].job[n];
+
+            if (job->state == JOB_WAITING) {
+                vc_queue_remove(&queues, i, n);
+            }
+            clients[i].stale |= job->state == JOB_RUNNING;
+            if (job->state == JOB_WAITING || job->state == JOB_RUNNING) {
+                finish_job(job, VC_LOST, 0, 0);
+            }
+        }
+        if (!clients[i].stale) {
+            velcore_cores_detach(&clients[i].space);
+        }
+    }
+    types_changing = 0;
+    start_failed = 0;
+    unlock(flags);
+    velcore_cores_abandon();
+    return 1;
 }
 
 static void withdraw_job(struct velcore_job *job)
@@ -449,6 +559,14 @@ void __cdecl velcore_jobs_tick(void)
     vc_u32 hopeless;
 
     tick_handle = 0;
+    velcore_jobs_taken();
+    if (types_held) {
+        if (now - types_asked_ms > HELD_MS) {
+            release_held();
+        } else {
+            next = 500;
+        }
+    }
     mend_workers();
     hopeless = good_workers() == 0 && !can_mend();
     for (i = 0; i < VC_MAX_CLIENTS; i++) {
@@ -543,12 +661,19 @@ static void close_client(vc_u32 index)
     flags = lock(); /* no job is added after this */
     client->ready = 0;
     unlock(flags);
+    if (types_client == index) {
+        release_held();
+    }
     for (i = 0; i < VC_MAX_JOBS; i++) {
         client->job[i].what.callback = 0;
         end_job(&client->job[i], VC_CANCELLED);
         client->job[i].state = JOB_FREE;
     }
     client->used = 0;
+    if (client->stale) { /* what that core may still write to is never used again */
+        clear(client, sizeof *client);
+        return;
+    }
     if (client->slots) {
         velcore_space_unmap(&velcore_base, (vc_u32)client->slots);
         velcore_free(client->slots_handle);
@@ -593,7 +718,10 @@ void __cdecl velcore_jobs_power(vc_u32 wake)
         }
         suspended = 1;
         velcore_cores_stop();
-    } else if (suspended) {
+    } else if (suspended || velcore_cores_running()) {
+        /* Cores that seem to run were not stopped before: an emergency sleep is
+         * not announced. They have lost everything, and stopping finds that. */
+        velcore_cores_stop();
         suspended = 0;
         for (i = 0; i < VC_MAX_CLIENTS; i++) {
             if (clients[i].used) {
@@ -688,6 +816,7 @@ static void get_info(VC_INFO *info)
 {
     vc_u32 i;
 
+    velcore_jobs_taken();
     clear(info, sizeof *info);
     info->bytes = sizeof *info;
     info->driver_version = velcore_version();
@@ -829,41 +958,6 @@ static vc_u32 register_region(struct client *client, vc_u32 address, vc_u32 byte
     return 0;
 }
 
-/* Memory can be taken away only while none of the client's code is running.
- * Core threads are asked to stay at their safe point. ERROR_BUSY: not yet. */
-static int client_at_rest(struct client *client, int asking)
-{
-    vc_u32 i;
-    int rest = 1;
-
-    for (i = 0; i < VC_MAX_JOBS; i++) {
-        struct velcore_job *job = &client->job[i];
-
-        if (job->state != JOB_WAITING && job->state != JOB_RUNNING) {
-            continue;
-        }
-        if (job->what.flags & VC_SUBMIT_THREAD) {
-            client->slots[i].pause = (vc_u32)asking;
-        }
-        if (!job->waiting) {
-            rest = 0;
-        }
-    }
-    return rest;
-}
-
-static void let_threads_go(struct client *client)
-{
-    vc_u32 i;
-
-    client_at_rest(client, 0);
-    for (i = 0; i < VC_MAX_JOBS; i++) {
-        if (client->job[i].state == JOB_RUNNING && client->job[i].waiting) {
-            velcore_cores_nudge(client->job[i].worker);
-        }
-    }
-}
-
 static vc_u32 unregister_region(struct client *client, vc_u32 address, int give_up)
 {
     vc_u32 i;
@@ -932,27 +1026,22 @@ static vc_u32 free_allocation(struct client *client, vc_u32 address)
 
 /* ---- memory types ---- */
 
-static vc_u32 types_changing; /* 1: being given out. 2: and changed again since */
-
 /*
  * Gives the workers core 0's MTRRs and PAT. They take them between jobs, and
  * core threads at their safe point, so this may have to be asked several times.
  */
-static vc_u32 memory_types(vc_u32 begin)
+static vc_u32 memory_types(vc_u32 index, vc_u32 begin)
 {
     vc_u32 flags;
     vc_u32 i;
 
+    velcore_jobs_taken();
     if (!velcore_cores_running()) {
         types_changing = 0;
         return 0; /* they are read when cores start */
     }
     if (begin == 2) { /* the caller gives up. The workers still take them later */
-        for (i = 0; i < VC_MAX_CLIENTS; i++) {
-            if (clients[i].used) {
-                let_threads_go(&clients[i]);
-            }
-        }
+        release_held();
         return 0;
     }
     if (begin) {
@@ -968,13 +1057,13 @@ static vc_u32 memory_types(vc_u32 begin)
         }
     }
     if (!types_changing) {
-        for (i = 0; i < VC_MAX_CLIENTS; i++) {
-            if (clients[i].used) {
-                let_threads_go(&clients[i]);
-            }
-        }
+        release_held();
         return 0;
     }
+    types_held = 1;
+    types_client = index;
+    types_asked_ms = velcore_milliseconds();
+    arm_tick(500); /* lets them go if the caller does not come back */
     flags = lock();
     for (i = 0; i < VC_MAX_CLIENTS; i++) {
         if (clients[i].used) {
@@ -1008,6 +1097,7 @@ static vc_u32 submit(vc_u32 index, struct vc_submit *what)
     vc_u32 i;
     vc_u32 callback = what->callback != 0;
 
+    velcore_jobs_taken();
     for (i = 0; i < velcore_cores_count(); i++) {
         const struct velcore_worker *w = velcore_cores_worker(i);
 
@@ -1108,6 +1198,7 @@ static void get_status(struct vc_status *status)
 {
     vc_u32 i;
 
+    velcore_jobs_taken();
     clear(status, sizeof *status);
     status->bytes = sizeof *status;
     status->driver_version = velcore_version();
@@ -1185,7 +1276,8 @@ static vc_u32 slow_control(vc_u32 code, struct client *client, const vc_u32 *in,
         return in_bytes < 4 ? ERROR_INVALID_PARAMETER
                             : unregister_region(client, in[0], in[0] == 0);
     case VC_DIOC_MEMORY_TYPES:
-        return in_bytes < 4 ? ERROR_INVALID_PARAMETER : memory_types(in[0]);
+        return in_bytes < 4 ? ERROR_INVALID_PARAMETER
+                            : memory_types((vc_u32)(client - clients), in[0]);
     }
     return 1; /* ERROR_INVALID_FUNCTION */
 }
@@ -1199,21 +1291,18 @@ vc_u32 __cdecl velcore_jobs_control(vc_u32 code, const vc_u32 *in, vc_u32 in_byt
     vc_u32 error;
 
     if (code == VC_DIOC_INFO) {
-        VC_INFO info;
-
         velcore_enter();
-        get_info(&info);
+        get_info(&answer.info);
+        *returned = give_out(out, out_bytes, &answer.info, sizeof answer.info, VC_INFO_V1);
         velcore_leave();
-        *returned = give_out(out, out_bytes, &info, sizeof info, VC_INFO_V1);
         return *returned ? 0 : ERROR_INSUFFICIENT_BUFFER;
     }
     if (code == VC_DIOC_STATUS) {
-        struct vc_status status; /* a panel or setup may be older or newer too */
-
-        velcore_enter();
-        get_status(&status);
+        velcore_enter(); /* a panel or setup may be older or newer too */
+        get_status(&answer.status);
+        *returned = give_out(out, out_bytes, &answer.status, sizeof answer.status,
+                             VC_STATUS_V1);
         velcore_leave();
-        *returned = give_out(out, out_bytes, &status, sizeof status, VC_STATUS_V1);
         return *returned ? 0 : ERROR_INSUFFICIENT_BUFFER;
     }
     if (code == VC_DIOC_SETTINGS) {
@@ -1311,14 +1400,14 @@ static vc_u32 __cdecl vxd_close(vc_u32 index)
 
 static vc_u32 __cdecl vxd_info(VC_INFO *info)
 {
-    VC_INFO whole;
     vc_u32 room = info->bytes;
+    vc_u32 given;
 
     velcore_enter();
-    get_info(&whole);
+    get_info(&answer.info);
+    given = give_out((vc_u32 *)info, room, &answer.info, sizeof answer.info, VC_INFO_V1);
     velcore_leave();
-    return give_out((vc_u32 *)info, room, &whole, sizeof whole, VC_INFO_V1)
-               ? 0 : ERROR_INSUFFICIENT_BUFFER;
+    return given ? 0 : ERROR_INSUFFICIENT_BUFFER;
 }
 
 static vc_u32 __cdecl vxd_alloc(vc_u32 index, vc_u32 bytes, vc_u32 flags, void **address,
@@ -1404,7 +1493,7 @@ static vc_u32 __cdecl vxd_memory_types(vc_u32 index, vc_u32 begin)
 
     velcore_enter();
     if (client_at(index)) {
-        error = memory_types(begin);
+        error = memory_types(index, begin);
     }
     velcore_leave();
     return error;

@@ -22,6 +22,9 @@ it was not tested.
   `velcore.h` and `velcore.lib` (Open Watcom) or the driver's table. With no driver or
   no spare core the same calls run on core 0. `VCTEST.EXE` tests it all. Tested on
   Windows 98 SE in QEMU and VMware. The interface is not final.
+- `VCDEMO.EXE` draws pictures with one core, with jobs and with core threads. Its source in
+  `samples/` shows how to use the library. Tested on Windows 98 SE in VMware and QEMU.
+- A zip for testers, with a readme. The programs have the logo.
 - Later drivers will accept programs built for this interface, and programs can ask for
   features with `vcHas`. `vcMemoryTypesChanged` gives the cores a display driver's new
   memory types. The cores are stopped for sleep and started again afterwards, and are left

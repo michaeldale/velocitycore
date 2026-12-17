@@ -56,6 +56,7 @@ struct VC_CLIENT {
     vc_u32 cpu_features;
     vc_u32 workers;
     vc_u32 reason;
+    vc_u32 looked; /* when it last tried although there were no workers */
 };
 
 static void __cdecl job_code(void *arg);
@@ -391,8 +392,17 @@ int __cdecl vcGetInfo(VC_CLIENT *client, VC_INFO *info)
     clear(info, sizeof *info);
     info->bytes = sizeof *info;
     info->reason = VELCORE_NOT_STARTED;
-    return client->driver == INVALID_HANDLE_VALUE ||
-           ask(client, VC_DIOC_INFO, NULL, 0, info, sizeof *info) == 0;
+    if (client->driver != INVALID_HANDLE_VALUE) {
+        DWORD error = ask(client, VC_DIOC_INFO, NULL, 0, info, sizeof *info);
+
+        info->bytes = sizeof *info; /* an older driver sets its own, shorter size */
+        if (error) {
+            return 0;
+        }
+        client->workers = info->workers;
+        client->reason = info->reason;
+    }
+    return 1;
 }
 
 const char *__cdecl vcReason(vc_u32 reason)
@@ -460,8 +470,16 @@ static vc_u32 start_on_worker(VC_CLIENT *client, VC_FUNCTION fn, void *arg, vc_u
     struct vc_submit submit;
     vc_u32 result = VC_UNSUPPORTED;
 
-    if (!client->workers) {
+    if (!client->slots) {
         return NO_SLOT;
+    }
+    if (!client->workers) { /* the cores may have come back since */
+        vc_u32 now = GetTickCount();
+
+        if (now - client->looked < 1000) {
+            return NO_SLOT;
+        }
+        client->looked = now;
     }
     clear(&submit, sizeof submit);
     submit.bytes = sizeof submit;
@@ -484,6 +502,9 @@ static vc_u32 start_on_worker(VC_CLIENT *client, VC_FUNCTION fn, void *arg, vc_u
         result != VC_PENDING) {
         slot_at(client, submit.slot)->state = VC_SLOT_FREE;
         return NO_SLOT;
+    }
+    if (!client->workers) {
+        client->workers = 1; /* at least. vcGetInfo tells how many */
     }
     return submit.slot;
 }
@@ -678,6 +699,13 @@ VC_THREAD *__cdecl vcThreadStart(VC_CLIENT *client, VC_THREAD_FUNCTION fn, void 
         return thread;
     }
     thread->slot = NULL;
+    if (client->workers) { /* are there still any? If not, use a Windows thread */
+        VC_INFO info;
+
+        clear(&info, sizeof info);
+        info.bytes = sizeof info;
+        vcGetInfo(client, &info);
+    }
     if (!client->workers && !(needs & ~client->features)) {
         thread->event = CreateEventA(NULL, FALSE, FALSE, NULL);
         thread->thread = CreateThread(NULL, 0, windows_thread, thread, 0, &id);
@@ -819,4 +847,9 @@ void __cdecl vcUnlock(volatile vc_u32 *lock)
 vc_u32 __cdecl vcAdd(volatile vc_u32 *value, vc_u32 add)
 {
     return add_locked(value, add);
+}
+
+void __cdecl vcRelax(void)
+{
+    relax();
 }

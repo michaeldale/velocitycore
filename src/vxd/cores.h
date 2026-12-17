@@ -215,6 +215,8 @@ void velcore_cores_new_settings(void);   /* reads core 0's MTRRs and PAT again *
 int velcore_cores_have_settings(void);   /* every worker has them */
 void velcore_cores_wake_all(void);       /* with the lock held */
 int velcore_cores_passed(vc_u32 from, vc_u32 us);
+int velcore_cores_other_driver(void);
+void velcore_cores_abandon(void);        /* another driver has them */
 void velcore_cores_halt(vc_u32 index);    /* INIT: at once, whatever it does */
 int velcore_cores_restart(vc_u32 index);  /* INIT, for one that does not react */
 /* Puts what every client's space needs for the present workers into it. */
@@ -242,6 +244,7 @@ void __cdecl velcore_worker_finish(struct velcore_worker *w);
 vc_u32 __cdecl velcore_worker_waiting(struct velcore_worker *w, vc_u32 waiting);
 void velcore_jobs_started(void);  /* there are workers again */
 void velcore_jobs_stopping(void); /* ends every job with VC_LOST */
+int velcore_jobs_taken(void);     /* 1: another driver took the cores; all is ended */
 void __cdecl velcore_jobs_tick(void);
 void __cdecl velcore_jobs_unload(void);
 void __cdecl velcore_jobs_power(vc_u32 wake);
