@@ -36,6 +36,12 @@ has been built and tested, and the [changelog](CHANGELOG.md) for changes.
   to use it.
 - Run ordinary Windows threads on other cores, or let code there call Windows.
 
+## Using it
+
+[docs/integration.md](docs/integration.md) is the guide for programs and drivers: building with the library,
+jobs and core threads, memory, failures, and shipping the driver with your product. Start from the sample,
+[samples/vcdemo.c](samples/vcdemo.c).
+
 ## For display drivers
 
 A DirectDraw or Direct3D HAL is one DLL whose static data every process shares. A
@@ -80,6 +86,7 @@ install normally and report that no extra cores are available.
 
 | Document | Contents |
 |---|---|
+| [docs/integration.md](docs/integration.md) | **Using VelocityCore in your program or driver** |
 | [PLAN.md](PLAN.md) | The phases and where the project is |
 | [docs/STATUS.md](docs/STATUS.md) | What is verified and what is open |
 | [docs/plans/](docs/plans/README.md) | Plans, with the full design |

@@ -66,6 +66,8 @@ it was not tested.
   for 50 us. On the i5-4570 work that comes every 47 us now starts 2,000 cycles sooner, about 5%
   of each hand-over, and core 0 was not slowed. Also tested on the netbook.
   [Record](docs/decisions/2026-12-18-glidulator-performance-review.md)
+- A guide for people who use VelocityCore in their programs and drivers:
+  [docs/integration.md](docs/integration.md). Its examples were built and run on the i5-4570.
 - `VCBENCH.EXE` times the hand-over to a core thread, waiting in a loop or with `vcWaitFor`.
 - `VCSURVEY.EXE` reports the processors, APIC, memory types, and SSE and AVX support
   of a machine. It changes nothing. Tested on Windows 98 SE in QEMU and VMware.
