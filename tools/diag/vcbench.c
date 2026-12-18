@@ -14,7 +14,8 @@
  * awake) and with 150,000 cycles of the caller's own work between them (the
  * worker has gone to sleep).
  *
- *   VCBENCH [/log FILE] [/pieces N] [/halt | /fresh]
+ *   VCBENCH [/log FILE] [/pieces N] [/gap CYCLES] [/halt | /fresh]
+ *   /gap    the caller's work between pieces in the second pair of runs
  *   /halt   restarts the cores sleeping with HLT and not MWAIT, if no other
  *           program uses them, so that vcThreadSignal has to call the driver
  *   /fresh  stops them first, so that they start as usual
@@ -31,7 +32,6 @@
 #include "velocitycore/velcore.h"
 
 #define VERTICES 64
-#define GAP_CYCLES 150000ul
 #define TARGET_CYCLES 37800ul
 #define LIMIT_MS 2000ul
 
@@ -61,6 +61,7 @@ static FILE *out;
 static VC_CLIENT *vc;
 static struct bench *b;
 static volatile vc_u32 sink;
+static vc_u32 gap_cycles = 150000ul;
 
 /* ---- runs on the worker as well ---- */
 
@@ -225,6 +226,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show_ho
     vc_u32 i;
     vc_u32 here;
     int halt = 0;
+    char name[64];
     char *word;
 
     instance = instance;
@@ -235,6 +237,8 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show_ho
             strncpy(path, word, sizeof path - 1);
         } else if (stricmp(word, "/pieces") == 0 && (word = strtok(NULL, " ")) != NULL) {
             pieces = strtoul(word, NULL, 10);
+        } else if (stricmp(word, "/gap") == 0 && (word = strtok(NULL, " ")) != NULL) {
+            gap_cycles = strtoul(word, NULL, 10);
         } else if (stricmp(word, "/halt") == 0) {
             halt = 2;
         } else if (stricmp(word, "/fresh") == 0) {
@@ -332,10 +336,12 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show_ho
         show("vcRelax loop, no gap", &s);
         run(thread, 1, 0, pieces, &s);
         show("vcWaitFor, no gap", &s);
-        run(thread, 0, GAP_CYCLES, pieces / 4, &s);
-        show("vcRelax loop, 150,000 cycle gap", &s);
-        run(thread, 1, GAP_CYCLES, pieces / 4, &s);
-        show("vcWaitFor, 150,000 cycle gap", &s);
+        sprintf(name, "vcRelax loop, %lu cycle gap", gap_cycles);
+        run(thread, 0, gap_cycles, pieces / 4, &s);
+        show(name, &s);
+        sprintf(name, "vcWaitFor, %lu cycle gap", gap_cycles);
+        run(thread, 1, gap_cycles, pieces / 4, &s);
+        show(name, &s);
     }
     fprintf(out, "stop: %lu\n", vcThreadStop(thread, 2000));
     vcClose(vc);
