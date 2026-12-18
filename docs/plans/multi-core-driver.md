@@ -518,6 +518,11 @@ interface is frozen, none of them done yet:
 - free `vcAlloc` memory in `vcClose` when there is no driver (now it leaks), and say in `velcore.h` what `vcClose` frees;
 - say in `velcore.h` how to learn why `vcRegister` or `vcAlloc` failed.
 
+*Trial on real hardware, 18 Dec 2026:* five more findings. A wait that gives the hyperthread back (`vcWaitFor`),
+a test of write-combined memory on a worker and a README section for display drivers are done; the signal already
+skips the driver. Registering only parts of a module waits for Michael.
+[Record](../decisions/2026-12-18-velocity9x-trial-findings.md)
+
 **Phase 5: hyperthreading on the Atom.**
 The same client plus an OpenGL lighting test on the netbook, worker on and off, measuring whole
 frame time. Set `Auto` from the result. `VCDEMO` alone gained 1.66 times (17 Dec 2026). Repeat on a 2-core HT machine.

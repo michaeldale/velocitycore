@@ -1,0 +1,345 @@
+/*
+ * VCBENCH.EXE: what waiting for a core thread costs, measured the way
+ * Velocity9x hands work to one (its trial of 18 Dec 2026).
+ *
+ * The caller raises `ready`, calls vcThreadSignal and waits until the worker
+ * sets `done`. The worker does a fixed piece of floating point work, about
+ * as long as Velocity9x's Gen3 batch build (37,800 cycles on the normal
+ * processor of the Atom N280). For each way of waiting it gives, in cycles:
+ *   signal  the vcThreadSignal call
+ *   start   from raising `ready` to the worker starting the work
+ *   work    the work, timed on the worker
+ *   trip    from raising `ready` to the caller seeing `done`
+ * Each is run with the caller doing nothing between pieces (the worker is still
+ * awake) and with 150,000 cycles of the caller's own work between them (the
+ * worker has gone to sleep).
+ *
+ *   VCBENCH [/log FILE] [/pieces N] [/halt | /fresh]
+ *   /halt   restarts the cores sleeping with HLT and not MWAIT, if no other
+ *           program uses them, so that vcThreadSignal has to call the driver
+ *   /fresh  stops them first, so that they start as usual
+ * Writes VCBENCH.TXT beside the program unless /log is given. A window
+ * program, because a console window can upset some display drivers.
+ */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "velocitycore/phase1.h"
+#include "velocitycore/velcore.h"
+
+#define VERTICES 64
+#define GAP_CYCLES 150000ul
+#define TARGET_CYCLES 37800ul
+#define LIMIT_MS 2000ul
+
+extern vc_u32 cycles(void);
+#pragma aux cycles = ".586" "rdtsc" value [eax] modify [edx];
+
+/* In vcAlloc memory, so the worker reaches it. */
+struct bench {
+    volatile vc_u32 ready;
+    volatile vc_u32 done;
+    volatile vc_u32 started_at;
+    volatile vc_u32 work_cycles;
+    vc_u32 rounds;
+    float matrix[16];
+    float in[VERTICES * 4];
+    float out[VERTICES * 4];
+};
+
+struct sums {
+    vc_u32 pieces;
+    double signal, start, work, trip;
+    vc_u32 least_trip;
+    vc_u32 late; /* pieces not done within LIMIT_MS */
+};
+
+static FILE *out;
+static VC_CLIENT *vc;
+static struct bench *b;
+static volatile vc_u32 sink;
+
+/* ---- runs on the worker as well ---- */
+
+/* A transform of VERTICES vertices by a 4x4 matrix, `rounds` times: arithmetic
+ * on data in the first-level cache, like a batch build. */
+static void work(struct bench *w)
+{
+    vc_u32 r;
+    vc_u32 v;
+    const float *m = w->matrix;
+
+    for (r = 0; r < w->rounds; r++) {
+        for (v = 0; v < VERTICES * 4; v += 4) {
+            const float *i = &w->in[v];
+            float *o = &w->out[v];
+
+            o[0] = m[0] * i[0] + m[4] * i[1] + m[8] * i[2] + m[12] * i[3];
+            o[1] = m[1] * i[0] + m[5] * i[1] + m[9] * i[2] + m[13] * i[3];
+            o[2] = m[2] * i[0] + m[6] * i[1] + m[10] * i[2] + m[14] * i[3];
+            o[3] = m[3] * i[0] + m[7] * i[1] + m[11] * i[2] + m[15] * i[3];
+        }
+    }
+}
+
+static void __cdecl worker(VC_THREAD *self, void *arg)
+{
+    struct bench *w = (struct bench *)arg;
+
+    while (vcThreadWait(self)) {
+        while (w->done != w->ready) {
+            vc_u32 want = w->ready;
+            vc_u32 began = cycles();
+
+            w->started_at = began;
+            work(w);
+            w->work_cycles = cycles() - began;
+            w->done = want; /* x86 keeps stores in order */
+        }
+    }
+}
+
+/* ---- the normal processor ---- */
+
+static void caller_work(vc_u32 how_long)
+{
+    vc_u32 began = cycles();
+    vc_u32 x = 1;
+
+    while (cycles() - began < how_long) {
+        x = x * 69069ul + 1;
+    }
+    sink = x;
+}
+
+static void add(struct sums *s, vc_u32 signal, vc_u32 start, vc_u32 work_cycles,
+                vc_u32 trip)
+{
+    s->pieces++;
+    s->signal += signal;
+    s->start += start;
+    s->work += work_cycles;
+    s->trip += trip;
+    if (trip < s->least_trip) {
+        s->least_trip = trip;
+    }
+}
+
+/* way 0: a loop of vcRelax, as Velocity9x does. 1: vcWaitFor. */
+static void run(VC_THREAD *thread, int way, vc_u32 gap, vc_u32 pieces, struct sums *s)
+{
+    vc_u32 i;
+
+    memset(s, 0, sizeof *s);
+    s->least_trip = 0xFFFFFFFFul;
+    for (i = 0; i < pieces; i++) {
+        vc_u32 raised;
+        vc_u32 signalled;
+        vc_u32 seen;
+        vc_u32 want;
+
+        if (gap) {
+            caller_work(gap);
+        }
+        want = b->ready + 1;
+        raised = cycles();
+        b->ready = want;
+        vcThreadSignal(thread);
+        signalled = cycles();
+        if (way == 0) {
+            DWORD began = 0;
+            vc_u32 spins = 0;
+
+            while (b->done != want) {
+                vcRelax();
+                if (++spins == 100000ul) {
+                    began = GetTickCount();
+                } else if (spins > 100000ul && (spins & 1023) == 0 &&
+                           GetTickCount() - began > LIMIT_MS) {
+                    break;
+                }
+            }
+        } else {
+            vcWaitFor(vc, &b->done, want, LIMIT_MS);
+        }
+        seen = cycles();
+        if (b->done != want) {
+            s->late++;
+            return;
+        }
+        add(s, signalled - raised, b->started_at - raised, b->work_cycles, seen - raised);
+    }
+}
+
+static void show(const char *name, const struct sums *s)
+{
+    double n = s->pieces ? s->pieces : 1;
+
+    fprintf(out, "  %-34s %6lu pieces: signal %6.0f, start %6.0f, work %6.0f, trip %6.0f"
+                 " (least %lu)%s\n",
+            name, s->pieces, s->signal / n, s->start / n, s->work / n, s->trip / n,
+            s->least_trip == 0xFFFFFFFFul ? 0ul : s->least_trip,
+            s->late ? ", STOPPED: a piece was late" : "");
+    fflush(out);
+}
+
+/* Stops the cores, and starts them sleeping with HLT if asked. Only possible
+ * with no client. Without HLT the first client starts them as usual. */
+static int restart(int halt)
+{
+    HANDLE driver = CreateFile("\\\\.\\VELCORE", 0, 0, NULL, 0, 0, NULL);
+    struct velcore_start_request request;
+    struct velcore_cores_report report;
+    DWORD got = 0;
+    int ok;
+
+    if (driver == INVALID_HANDLE_VALUE) {
+        return 0;
+    }
+    memset(&request, 0, sizeof request);
+    request.bytes = sizeof request;
+    request.policy = VC_POLICY_ALL_THREADS;
+    request.limit = VC_MAX_WORKERS;
+    request.sleep = VELCORE_SLEEP_HALT;
+    memset(&report, 0, sizeof report);
+    ok = DeviceIoControl(driver, VELCORE_DIOC_CORES_STOP, NULL, 0, &report, sizeof report,
+                         &got, NULL) &&
+         (!halt || DeviceIoControl(driver, VELCORE_DIOC_CORES_START, &request,
+                                   sizeof request, &report, sizeof report, &got, NULL)) &&
+         report.result == VELCORE_OK;
+    CloseHandle(driver);
+    return ok;
+}
+
+int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show_how)
+{
+    static const char *const kinds[] = { "core", "hyperthread", "core 0's hyperthread" };
+    char path[MAX_PATH] = "";
+    vc_u32 pieces = 20000;
+    VC_INFO info;
+    VC_THREAD *thread;
+    struct sums s;
+    vc_u32 i;
+    vc_u32 here;
+    int halt = 0;
+    char *word;
+
+    instance = instance;
+    before = before;
+    show_how = show_how;
+    for (word = strtok(line, " "); word; word = strtok(NULL, " ")) {
+        if (stricmp(word, "/log") == 0 && (word = strtok(NULL, " ")) != NULL) {
+            strncpy(path, word, sizeof path - 1);
+        } else if (stricmp(word, "/pieces") == 0 && (word = strtok(NULL, " ")) != NULL) {
+            pieces = strtoul(word, NULL, 10);
+        } else if (stricmp(word, "/halt") == 0) {
+            halt = 2;
+        } else if (stricmp(word, "/fresh") == 0) {
+            halt = 1;
+        }
+    }
+    if (!path[0]) {
+        GetModuleFileName(NULL, path, MAX_PATH);
+        strcpy(strrchr(path, '\\') + 1, "VCBENCH.TXT");
+    }
+    out = fopen(path, "w");
+    if (!out) {
+        return 2;
+    }
+    if (halt) {
+        fprintf(out, "cores %s: %s\n", halt == 2 ? "restarted with HLT" : "stopped",
+                restart(halt == 2) ? "yes" : "NO");
+    }
+    vc = vcOpen(VC_API_VERSION);
+    if (!vc) {
+        fprintf(out, "vcOpen failed\n");
+        return 2;
+    }
+    memset(&info, 0, sizeof info);
+    info.bytes = sizeof info;
+    vcGetInfo(vc, &info);
+    fprintf(out, "driver %lx, %lu workers (%s), %lu cycles a microsecond, vcWaitFor %s\n",
+            info.driver_version, info.workers, vcReason(info.reason), info.cycles_per_us,
+            vcHas(vc, VC_FEATURE_WAIT_FOR) ? "can give the core up" : "spins");
+    for (i = 0; i < info.workers; i++) {
+        fprintf(out, "  worker %lu: %s\n", i, kinds[info.worker[i].kind % 3]);
+    }
+    b = (struct bench *)vcAlloc(vc, sizeof *b);
+    if (!b) {
+        fprintf(out, "vcAlloc failed\n");
+        return 2;
+    }
+    memset(b, 0, sizeof *b);
+    for (i = 0; i < 16; i++) {
+        b->matrix[i] = (float)(i % 5) * 0.25f + 0.5f;
+    }
+    for (i = 0; i < VERTICES * 4; i++) {
+        b->in[i] = (float)i * 0.125f;
+    }
+
+    /* As long as TARGET_CYCLES on the normal processor, with the worker asleep. */
+    b->rounds = 1;
+    here = 0xFFFFFFFFul;
+    for (i = 0; i < 50; i++) {
+        vc_u32 began = cycles();
+
+        work(b);
+        if (cycles() - began < here) {
+            here = cycles() - began;
+        }
+    }
+    b->rounds = TARGET_CYCLES / (here ? here : 1);
+    if (!b->rounds) {
+        b->rounds = 1;
+    }
+    {
+        double sum = 0;
+
+        for (i = 0; i < 200; i++) {
+            vc_u32 began = cycles();
+
+            work(b);
+            sum += cycles() - began;
+        }
+        fprintf(out, "work on the normal processor: %.0f cycles (%lu rounds)\n", sum / 200,
+                b->rounds);
+    }
+    {
+        double sum = 0;
+
+        for (i = 0; i < 1000; i++) {
+            vc_u32 began = cycles();
+
+            vcGetInfo(vc, &info);
+            sum += cycles() - began;
+        }
+        fprintf(out, "a call to the driver (vcGetInfo): %.0f cycles\n", sum / 1000);
+    }
+
+    thread = vcThreadStart(vc, worker, b, 0);
+    if (!thread) {
+        fprintf(out, "vcThreadStart failed\n");
+        return 2;
+    }
+    fprintf(out, "core thread on a worker: %s\n", vcThreadOnWorker(thread) ? "yes" : "no");
+    fprintf(out, "cycles per piece, averages:\n");
+    fflush(out);
+    for (i = 0; i < 2; i++) { /* twice, in turn, to see how much they vary */
+        run(thread, 0, 0, pieces, &s);
+        show("vcRelax loop, no gap", &s);
+        run(thread, 1, 0, pieces, &s);
+        show("vcWaitFor, no gap", &s);
+        run(thread, 0, GAP_CYCLES, pieces / 4, &s);
+        show("vcRelax loop, 150,000 cycle gap", &s);
+        run(thread, 1, GAP_CYCLES, pieces / 4, &s);
+        show("vcWaitFor, 150,000 cycle gap", &s);
+    }
+    fprintf(out, "stop: %lu\n", vcThreadStop(thread, 2000));
+    vcClose(vc);
+    fprintf(out, "end\n");
+    fclose(out);
+    return 0;
+}

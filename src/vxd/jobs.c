@@ -32,7 +32,8 @@
 #define ERROR_INVALID_ADDRESS 487
 #define ERROR_OLD_WIN_VERSION 1150
 
-#define FEATURES VC_FEATURE_MEMORY_TYPES
+#define FEATURES (VC_FEATURE_MEMORY_TYPES | \
+                  (velcore_cores_can_wait() ? VC_FEATURE_WAIT_FOR : 0))
 #define KNOWN_SUBMIT_FLAGS VC_SUBMIT_THREAD
 
 #define JOB_FREE 0ul
@@ -1382,6 +1383,12 @@ vc_u32 __cdecl velcore_jobs_control(vc_u32 code, const vc_u32 *in, vc_u32 in_byt
         out[0] = submit(index, &what);
         *returned = 4;
         return 0;
+    }
+    if (code == VC_DIOC_WAIT_FOR) { /* without the mutex: it may sleep a while */
+        if (in_bytes < 12) {
+            return ERROR_INVALID_PARAMETER;
+        }
+        return velcore_cores_wait_for(in[0], in[1], in[2]);
     }
     if (code == VC_DIOC_WAKE || code == VC_DIOC_CANCEL) {
         if (in_bytes < 4 || in[0] >= VC_MAX_JOBS) {

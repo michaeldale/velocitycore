@@ -49,5 +49,14 @@ it was not tested.
 - x87 errors are always masked in jobs. On the Atom, Windows took an error in a job for one of
   whatever program was running, and ended that. Tested on the netbook, the i5-4570, in QEMU
   and in VMware.
+- `vcWaitFor` waits until a word holds a value. Where the worker is the normal processor's own
+  hyperthread, the driver sleeps there in MWAIT, so the wait no longer slows the worker as a
+  loop of `vcRelax` does: on the Atom netbook the work went from 9.7% to 3.6% slower than on
+  the normal processor. Elsewhere it loops as before. Asked for by the Velocity9x trial.
+  [Record](docs/decisions/2026-12-18-velocity9x-trial-findings.md)
+- `VCTEST` checks that a worker writes write-combined memory as such after
+  `vcMemoryTypesChanged`, and uncached before it. Passed on the netbook. The README has a
+  section for display drivers.
+- `VCBENCH.EXE` times the hand-over to a core thread, waiting in a loop or with `vcWaitFor`.
 - `VCSURVEY.EXE` reports the processors, APIC, memory types, and SSE and AVX support
   of a machine. It changes nothing. Tested on Windows 98 SE in QEMU and VMware.

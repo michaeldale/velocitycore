@@ -15,6 +15,7 @@
 #define THREAD_SPIN 400ul /* looks for a signal this often before sleeping */
 #define UNREGISTER_MS 5000ul
 #define MAX_PARTS 64
+#define WAIT_FOR_SPIN 64ul /* vcWaitFor looks this often before it gives way */
 
 struct VC_THREAD {
     struct vc_slot *slot; /* 0: it is a Windows thread */
@@ -57,6 +58,7 @@ struct VC_CLIENT {
     vc_u32 workers;
     vc_u32 reason;
     vc_u32 looked; /* when it last tried although there were no workers */
+    vc_u32 sibling; /* a worker is the other hyperthread of the normal processor */
 };
 
 static void __cdecl job_code(void *arg);
@@ -371,9 +373,16 @@ VC_CLIENT *__cdecl vcOpen(vc_u32 api_version)
                        !register_module(client)) {
                 error = GetLastError() ? GetLastError() : 1;
             } else if (!error) {
+                vc_u32 i;
+
                 client->workers = info.workers;
                 client->features = info.core0_features;
                 client->reason = info.reason;
+                for (i = 0; i < info.workers && i < VC_INFO_WORKERS; i++) {
+                    if (info.worker[i].kind == VC_WORKER_BOOT_THREAD) {
+                        client->sibling = 1;
+                    }
+                }
             }
         }
         if (error) { /* an older or newer driver: as if there were none */
@@ -456,6 +465,55 @@ int __cdecl vcHas(VC_CLIENT *client, vc_u32 feature)
 {
     return client && client->driver != INVALID_HANDLE_VALUE &&
            (client->driver_features & feature) == feature;
+}
+
+/*
+ * Only a worker that shares the normal processor's core is slowed by a spin, so
+ * only then does this ask the driver: the call to ring 0 and back costs a few
+ * thousand cycles of its own. With no workers the work runs in a Windows
+ * thread, which a spin here would keep from running, so this gives way.
+ */
+int __cdecl vcWaitFor(VC_CLIENT *client, const volatile vc_u32 *address, vc_u32 value,
+                      vc_u32 timeout_ms)
+{
+    DWORD began;
+    vc_u32 in[3];
+    vc_u32 spin;
+    DWORD error;
+
+    for (spin = 0; spin < WAIT_FOR_SPIN; spin++) {
+        if (*address == value) {
+            return 1;
+        }
+        relax();
+    }
+    began = GetTickCount();
+    for (;;) {
+        if (*address == value) {
+            return 1;
+        }
+        if (GetTickCount() - began >= timeout_ms) {
+            return 0;
+        }
+        if (!client || !client->workers) {
+            Sleep(0);
+        } else if (client->sibling && vcHas(client, VC_FEATURE_WAIT_FOR)) {
+            in[0] = (vc_u32)address;
+            in[1] = value;
+            in[2] = 1000ul; /* us: the driver's most; the loop counts the time */
+            error = ask(client, VC_DIOC_WAIT_FOR, in, sizeof in, NULL, 0);
+            if (error && error != ERROR_TIMEOUT) {
+                client->sibling = 0; /* the driver cannot; spin from now on */
+            }
+        } else {
+            for (spin = 0; spin < SPIN_WAIT; spin++) {
+                if (*address == value) {
+                    return 1;
+                }
+                relax();
+            }
+        }
+    }
 }
 
 int __cdecl vcMemoryTypesChanged(VC_CLIENT *client)

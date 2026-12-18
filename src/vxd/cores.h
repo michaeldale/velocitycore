@@ -206,6 +206,9 @@ struct velcore_worker *velcore_cores_worker(vc_u32 index);
 vc_u32 velcore_cores_kind(vc_u32 index);
 vc_u32 velcore_cores_reason(void);
 vc_u32 velcore_cores_mwait(void);
+/* For vcWaitFor: core 0 sleeps in MWAIT until a program's word holds a value. */
+int velcore_cores_can_wait(void);
+vc_u32 velcore_cores_wait_for(vc_u32 address, vc_u32 value, vc_u32 us);
 void velcore_cores_status(struct vc_status *status);
 void velcore_cores_read_settings(void); /* used at the next start */
 vc_u32 velcore_cores_cycles_per_us(void);

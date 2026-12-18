@@ -501,6 +501,26 @@ static void test_threads(int local)
         }
     }
     CHECK(wait_for(&r->tail, r->head, 3000));
+    /* vcWaitFor: already there, after each piece, and never */
+    CHECK(vcWaitFor(vc, &r->tail, r->head, 0));
+    for (i = 1; i <= 1000; i++) {
+        r->item[r->head % RING] = i;
+        r->head++;
+        expect += i;
+        vcThreadSignal(thread);
+        if (!CHECK(vcWaitFor(vc, &r->tail, r->head, 2000))) {
+            break;
+        }
+    }
+    {
+        DWORD began = GetTickCount();
+
+        CHECK(!vcWaitFor(vc, &r->ended, 1, 100));
+        began = GetTickCount() - began;
+        CHECK(began >= 50 && began < 1000);
+        printf("  vcWaitFor: 1000 pieces, and gave up after %lu ms of 100 (%s)\n", began,
+               vcHas(vc, VC_FEATURE_WAIT_FOR) ? "MWAIT" : "spin");
+    }
     CHECK(r->sum == expect);
     CHECK(vcThreadResult(thread) == VC_PENDING);
     CHECK(vcThreadStop(thread, 2000) == VC_DONE && r->ended);
@@ -1058,6 +1078,47 @@ static void test_interface(void)
 
 /* ---- memory types ---- */
 
+/*
+ * Write-combined memory, typed through the PAT as a display driver does, then
+ * registered. VCTESTD times a 64 KB write on core 0 and on a worker. Only where
+ * the machine shows the types in its times (not QEMU) are the times checked.
+ */
+static void test_write_combining(HANDLE device)
+{
+    struct vctestd_wc wc;
+    DWORD got = 0;
+    int differs;
+
+    memset(&wc, 0, sizeof wc);
+    if (!CHECK(DeviceIoControl(device, VCTESTD_WC, NULL, 0, &wc, sizeof wc, &got, NULL))) {
+        return;
+    }
+    if (wc.error == 1) {
+        printf("  write-combining: this processor has no PAT\n");
+        return;
+    }
+    CHECK(wc.error == 0);
+    printf("  64 KB written, cycles. Core 0: WB %lu, UC %lu, WC %lu. Worker: WB %lu, "
+           "typed WC before vcMemoryTypesChanged %lu (PAT high %08lX), after %lu (%08lX). "
+           "Page entry %08lX, %lu words seen. Error %lu\n",
+           wc.core0_wb, wc.core0_uc, wc.core0_wc, wc.worker_wb, wc.worker_before,
+           wc.worker_pat_before, wc.worker_after, wc.worker_pat_after, wc.page_entry,
+           wc.seen_on_core0, wc.error);
+    if (wc.error) {
+        return;
+    }
+    CHECK((wc.page_entry & 0x98ul) == 0x98ul);
+    CHECK(wc.worker_pat_after >> 24 == 1);
+    CHECK(wc.worker_pat_before >> 24 == wc.pat[1] >> 24);
+    CHECK(wc.seen_on_core0 == 16384ul);
+    differs = wc.core0_uc > 4 * wc.core0_wc;
+    printf("  the times %s the memory type\n", differs ? "show" : "do not show");
+    if (differs) {
+        CHECK(wc.worker_before > 4 * wc.worker_after); /* UC on the worker until then */
+        CHECK(wc.worker_after < 2 * wc.core0_wc);       /* then WC, as on core 0 */
+    }
+}
+
 static void test_types(void)
 {
     HANDLE device = load_vxd("VCTESTD.VXD");
@@ -1106,6 +1167,7 @@ static void test_types(void)
         CHECK(vcThreadStop(thread, 2000) == VC_DONE);
     }
     vcFree(vc, r);
+    test_write_combining(device);
     CloseHandle(device);
 }
 

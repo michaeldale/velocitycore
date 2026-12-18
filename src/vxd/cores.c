@@ -45,6 +45,13 @@ extern vc_u32 flags_after(vc_u32 change);
     parm [ecx] value [eax] modify [edx];
 extern vc_u32 exchange(volatile vc_u32 *at, vc_u32 value);
 #pragma aux exchange = "xchg [ecx], eax" parm [ecx] [eax] value [eax];
+extern void monitor(vc_u32 at);
+#pragma aux monitor = "xor ecx, ecx" "xor edx, edx" 0x0F 0x01 0xC8 parm [eax] \
+    modify [ecx edx];
+extern void mwait(void);
+#pragma aux mwait = "xor eax, eax" "xor ecx, ecx" 0x0F 0x01 0xC9 modify [eax ecx];
+extern vc_u32 read_flags(void);
+#pragma aux read_flags = "pushfd" "pop eax" value [eax];
 extern vc_u32 read_cr4(void);
 #pragma aux read_cr4 = ".586" "mov eax, cr4" value [eax];
 
@@ -859,6 +866,57 @@ vc_u32 velcore_cores_reason(void)
 vc_u32 velcore_cores_mwait(void)
 {
     return report.mwait;
+}
+
+/*
+ * vcWaitFor. A program on core 0 waits for a worker that is the other
+ * hyperthread of the same core. Spinning there, even with PAUSE, takes issue
+ * slots the worker needs (28% on the Atom N280, Velocity9x 18 Dec 2026). In
+ * MWAIT the thread gives them up until the word is written or an interrupt
+ * comes (SDM vol. 2B, MWAIT: with IF set, interrupts end it; ECX 0).
+ *
+ * Only where the workers use MWAIT too: the same test of the processor, and a
+ * machine set to HLT because MWAIT misbehaves is left alone. Windows does not
+ * switch threads while one is in a VxD, so the time is capped and the library
+ * calls again.
+ */
+#define WAIT_FOR_MOST_US 1000ul
+
+int velcore_cores_can_wait(void)
+{
+    return report.mwait && velcore_cores_running() != 0;
+}
+
+vc_u32 velcore_cores_wait_for(vc_u32 address, vc_u32 value, vc_u32 us)
+{
+    const volatile vc_u32 *word = (const volatile vc_u32 *)address;
+    vc_u32 from = velcore_cycles();
+    vc_u32 entry = 0;
+    vc_u32 limit;
+
+    if (!velcore_cores_can_wait() || !(read_flags() & 0x200ul)) {
+        return 50; /* ERROR_NOT_SUPPORTED. Without interrupts it may never end */
+    }
+    /* A word the program can read itself, in one page and in memory: a fault
+     * here would be the caller's page in ring 0. */
+    if ((address & 3) || !velcore_page_entries(address >> 12, 1, &entry) ||
+        (entry & (SPACE_USER | 1)) != (SPACE_USER | 1)) {
+        return 87; /* ERROR_INVALID_PARAMETER */
+    }
+    if (us > WAIT_FOR_MOST_US) {
+        us = WAIT_FOR_MOST_US;
+    }
+    limit = us * report.cycles_per_us;
+    for (;;) {
+        monitor(address);
+        if (*word == value) {
+            return 0;
+        }
+        if (velcore_cycles() - from >= limit) {
+            return 1460; /* ERROR_TIMEOUT */
+        }
+        mwait();
+    }
 }
 
 vc_u32 velcore_cores_cycles_per_us(void)

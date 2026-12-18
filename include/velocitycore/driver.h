@@ -29,6 +29,9 @@
 #define VC_DIOC_MEMORY_TYPES 41 /* in: 1 begin, 0 look, 2 give up.
                                 * ERROR_BUSY: look again */
 #define VC_DIOC_CANCEL 40     /* in: slot, and 1: only if not begun */
+#define VC_DIOC_WAIT_FOR 42   /* in: address, value, most us. Core 0 sleeps in MWAIT
+                               * until the word holds the value. ERROR_TIMEOUT: not
+                               * yet. ERROR_NOT_SUPPORTED: no MWAIT, ask no more */
 /* A client is one open handle. Closing it, or the program ending, closes it. */
 
 /*

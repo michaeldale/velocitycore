@@ -25,6 +25,65 @@ extrn _vctestd_stop:near
 extrn _vctestd_result:near
 extrn _vctestd_pat:near
 extrn _vctestd_read_pat:near
+extrn _vctestd_wc:near
+
+; (pages, &handle): linear address of fixed system pages, or 0.
+public _vctestd_allocate
+_vctestd_allocate proc near
+    push    ebp
+    mov     ebp, esp
+    push    ebx
+    push    esi
+    push    edi
+    VMMCall _PageAllocate, <dword ptr [ebp+8], PG_SYS, 0, 0, 0, 0FFFFFh, 0, \
+        PAGEFIXED + PAGEZEROINIT>
+    mov     ecx, [ebp+12]
+    mov     [ecx], eax
+    test    eax, eax
+    jz      short Allocate_Done
+    mov     eax, edx
+Allocate_Done:
+    pop     edi
+    pop     esi
+    pop     ebx
+    pop     ebp
+    ret
+_vctestd_allocate endp
+
+public _vctestd_free
+_vctestd_free proc near
+    push    ebp
+    mov     ebp, esp
+    push    ebx
+    push    esi
+    push    edi
+    VMMCall _PageFree, <dword ptr [ebp+8], 0>
+    pop     edi
+    pop     esi
+    pop     ebx
+    pop     ebp
+    ret
+_vctestd_free endp
+
+; (physical page address): a linear address for it, or 0.
+public _vctestd_map
+_vctestd_map proc near
+    push    ebp
+    mov     ebp, esp
+    push    ebx
+    push    esi
+    push    edi
+    VMMCall _MapPhysToLinear, <dword ptr [ebp+8], 4096, 0>
+    cmp     eax, -1
+    jne     short Map_Done
+    xor     eax, eax
+Map_Done:
+    pop     edi
+    pop     esi
+    pop     ebx
+    pop     ebp
+    ret
+_vctestd_map endp
 
 ; The address of VELCORE.VXD's table for other drivers, or 0.
 public _vctestd_find
@@ -81,6 +140,8 @@ BeginProc VCTESTD_DeviceIoControl
     je      short Dioc_Pat
     cmp     ecx, 4
     je      short Dioc_Read_Pat
+    cmp     ecx, 5
+    je      short Dioc_Wc
     xor     eax, eax
     ret
 Dioc_Start:
@@ -99,6 +160,18 @@ Dioc_Read_Pat:
     call    _vctestd_read_pat
     add     esp, 4
     xor     eax, eax
+    ret
+Dioc_Wc:
+    xor     eax, eax
+    cmp     [esi.cbOutBuffer], 64
+    jb      short Dioc_Wc_Small
+    push    [esi.lpvOutBuffer]
+    call    _vctestd_wc
+    add     esp, 4
+    xor     eax, eax
+    ret
+Dioc_Wc_Small:
+    mov     eax, 122                ; ERROR_INSUFFICIENT_BUFFER
     ret
 Dioc_Result:
     push    [esi.cbOutBuffer]

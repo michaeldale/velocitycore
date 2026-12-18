@@ -184,6 +184,7 @@ if (Test-Path -LiteralPath $library) { Remove-Item -LiteralPath $library }
 Invoke-Tool "Making velcore.lib" "$watcom\binnt64\wlib.exe" @("-q", "-n", "-b", $library, "+$libraryObject")
 # -s: a stack check reads FS, which a worker does not have.
 Build-Program "VCTEST" "nt" $Output @("tools\diag\vctest.c") @("-s") $library
+Build-Program "VCBENCH" "nt_win" $Output @("tools\diag\vcbench.c") @("-s", "-ox") $library
 Build-Program "VCDEMO" "nt_win" $Output @("samples\vcdemo.c") @("-s", "-ox") $library "logo\icon.rc"
 Build-Program "VCPANEL" "nt_win" $Output @("tools\panel\vcpanel.c") -Resource "tools\panel\vcpanel.rc"
 Build-Program "VCSTAT" "nt" $Output @("tools\diag\vcstat.c")

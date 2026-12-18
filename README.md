@@ -36,6 +36,35 @@ has been built and tested, and the [changelog](CHANGELOG.md) for changes.
   to use it.
 - Run ordinary Windows threads on other cores, or let code there call Windows.
 
+## For display drivers
+
+A DirectDraw or Direct3D HAL is one DLL whose static data every process shares. A
+VelocityCore client is not shared:
+
+- **One client per process.** Call `vcOpen` in each process that draws, and keep the
+  `VC_CLIENT` in a table by process ID. The block `vcOpen` returns is in that process's
+  own memory, and the driver knows a client by its process and handle, so another
+  process cannot use it.
+- **Memory goes with its client.** `vcAlloc` memory has the same address in every
+  process, but it is freed when the client that allocated it closes. Do not leave
+  pointers to it in shared statics for other processes.
+- **A process that ends without `vcClose`.** Windows closes its handle and the driver
+  closes the client: waiting jobs are cancelled, a running job or core thread is
+  stopped (an NMI; a worker that does not react is halted and started again later),
+  its `vcAlloc` memory is freed and its registered memory unlocked. Other clients go
+  on. `VCTEST`'s kill test ends ten programs that hold every worker.
+- **Close it at the last context**, or when DirectDraw reports the process gone, so
+  the client does not keep the module locked.
+- **Write-combined memory.** Register an aperture after its page table entries select
+  WC, and call `vcMemoryTypesChanged` after every change to the PAT or the MTRRs, for
+  example at start and after a mode change that sets them again. Registration copies
+  the page table bits, so a mapping that is replaced must be unregistered and
+  registered again. Without the call a worker sees the memory as uncached: no fault,
+  only slow. On the Atom N280 a 64 KB write took 1,022,000 cycles that way and 51,000
+  after the call ([record](docs/decisions/2026-12-18-velocity9x-trial-findings.md)).
+- **Waiting for a hyperthread.** Where the worker is the other hyperthread of the
+  normal processor, wait with `vcWaitFor`, not a loop of `vcRelax`.
+
 ## Target systems
 
 Windows 98 SE first, then 98, Me and 95. On a machine with one core it should

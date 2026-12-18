@@ -35,6 +35,7 @@ extern "C" {
 
 /* For vcHas. */
 #define VC_FEATURE_MEMORY_TYPES 1ul /* vcMemoryTypesChanged does something */
+#define VC_FEATURE_WAIT_FOR 2ul      /* vcWaitFor can give the core up */
 
 /* Results. Zero means it has not finished. */
 #define VC_PENDING 0ul
@@ -107,7 +108,10 @@ typedef struct VC_JOB {
     vc_u32 slot;
 } VC_JOB;
 
-/* Always works, unless memory runs out; there may be 0 workers. 0: failed. */
+/* Always works, unless memory runs out; there may be 0 workers. 0: failed.
+ * A client belongs to the process that opened it, and its vcAlloc memory goes
+ * when it closes, or when that process ends. A DLL shared by several processes
+ * opens one for each. */
 VC_CLIENT *__cdecl vcOpen(vc_u32 api_version);
 void __cdecl vcClose(VC_CLIENT *client); /* ends its jobs and core threads */
 int __cdecl vcGetInfo(VC_CLIENT *client, VC_INFO *info);
@@ -131,7 +135,8 @@ int __cdecl vcUnregister(VC_CLIENT *client, void *memory);
  * processor, for example to make video memory write-combining, this gives the
  * other cores the same settings. Waits for running jobs to finish and core
  * threads to reach vcThreadWait. Memory registered before a page table change
- * must be registered again. 0: not done within 5 seconds.
+ * must be registered again. Without this a worker sees write-combined memory
+ * as uncached: it works, many times slower. 0: not done within 5 seconds.
  */
 int __cdecl vcMemoryTypesChanged(VC_CLIENT *client);
 
@@ -173,6 +178,18 @@ void __cdecl vcLock(volatile vc_u32 *lock); /* 0 is free */
 void __cdecl vcUnlock(volatile vc_u32 *lock);
 vc_u32 __cdecl vcAdd(volatile vc_u32 *value, vc_u32 add); /* gives the old value */
 void __cdecl vcRelax(void); /* call it in a loop that waits for another core */
+
+/*
+ * Waits until *address == value, for at most timeout_ms. 1: it does, 0: not
+ * yet. For the normal processor, waiting for a worker that is its own
+ * hyperthread (VC_WORKER_BOOT_THREAD): a loop of vcRelax there slows the
+ * worker. With VC_FEATURE_WAIT_FOR the driver sleeps in MWAIT until the word is
+ * written, at most 1 ms at a time. Otherwise, and where the workers are other
+ * cores, it loops with vcRelax. `address` must be readable by the program and
+ * 4-byte aligned. Write the word last, after the results it stands for.
+ */
+int __cdecl vcWaitFor(VC_CLIENT *client, const volatile vc_u32 *address, vc_u32 value,
+                      vc_u32 timeout_ms);
 
 #ifdef __cplusplus
 }
