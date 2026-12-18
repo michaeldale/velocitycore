@@ -62,6 +62,9 @@ VelocityCore client is not shared:
   registered again. Without the call a worker sees the memory as uncached: no fault,
   only slow. On the Atom N280 a 64 KB write took 1,022,000 cycles that way and 51,000
   after the call ([record](docs/decisions/2026-12-18-velocity9x-trial-findings.md)).
+- **A large DLL.** `vcOpen` registers, and locks, the whole module. `vcOpenEx` with
+  `VC_OPEN_NO_MODULE` leaves it out; then register the code sections and data the workers
+  use. Whole sections, because a compiler may end one function in another's code.
 - **Waiting for a hyperthread.** Where the worker is the other hyperthread of the
   normal processor, wait with `vcWaitFor`, not a loop of `vcRelax`.
 

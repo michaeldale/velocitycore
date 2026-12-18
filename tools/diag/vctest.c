@@ -2,7 +2,7 @@
  * VCTEST.EXE: tests jobs and core threads through velcore.lib.
  *   VCTEST              every test below but the long ones
  *   VCTEST /only NAME   one of: basic registers faults needs threads memory
- *                       parallel kill vxd video speed interface types
+ *                       parallel kill vxd video speed interface types module
  *   VCTEST /quick       the first seven of those, a few seconds
  *   VCTEST /soak N      compare worker results with core 0 for N seconds while
  *                       a second copy uses more memory than the machine has.
@@ -574,6 +574,92 @@ static void test_threads(int local)
         CHECK(vcThreadStop(thread, 2000) == VC_DONE && r->guarded == 200000ul);
     }
     CHECK(vcFree(vc, r));
+}
+
+/* ---- a client without its module (vcOpenEx) ---- */
+
+static void __cdecl mark_three(void *arg) { *(volatile vc_u32 *)arg = 3; }
+
+/* vcLock too: Open Watcom ends it in code of another library function. */
+static void __cdecl counter(VC_THREAD *self, void *arg)
+{
+    volatile vc_u32 *word = (volatile vc_u32 *)arg;
+
+    while (vcThreadWait(self)) {
+        vcLock(&word[1]);
+        word[0]++;
+        vcUnlock(&word[1]);
+    }
+}
+
+static void test_module(void)
+{
+    MEMORY_BASIC_INFORMATION m;
+    VC_CLIENT *part;
+    VC_CLIENT *whole;
+    VC_THREAD *thread;
+    VC_JOB job;
+    volatile vc_u32 *word;
+    DWORD whole_ms;
+    DWORD part_ms;
+    vc_u32 code_bytes = 0;
+    vc_u32 stopped;
+    DWORD began;
+
+    CHECK(vcOpenEx(VC_API_VERSION, 2) == NULL); /* an unknown flag */
+    began = GetTickCount();
+    whole = vcOpen(VC_API_VERSION);
+    whole_ms = GetTickCount() - began;
+    vcClose(whole);
+    began = GetTickCount();
+    part = vcOpenEx(VC_API_VERSION, VC_OPEN_NO_MODULE);
+    part_ms = GetTickCount() - began;
+    if (!CHECK(part != NULL)) {
+        return;
+    }
+    word = (volatile vc_u32 *)vcAlloc(part, 4096);
+    if (!CHECK(word != NULL)) {
+        vcClose(part);
+        return;
+    }
+    word[0] = 0;
+    word[1] = 0;
+
+    /* The program's code and statics are not there... */
+    prepare(&job, mark_three, (void *)word);
+    CHECK(vcSubmit(part, &job) == VC_PENDING && vcWait(part, &job, 2000) == VC_FAULT);
+    CHECK(job.fault.vector == 14 && job.fault.eip == (vc_u32)mark_three && *word == 0);
+    say("  code not registered      ", &job);
+
+    /* ...until it registers its code. VirtualQuery gives the region from the
+     * page asked about on; from the module's start it covers all the code. Only
+     * mark_three's page is not enough: counter ends in another function's code. */
+    CHECK(VirtualQuery((void *)mark_three, &m, sizeof m) == sizeof m);
+    code_bytes = (vc_u32)m.BaseAddress + m.RegionSize - (vc_u32)m.AllocationBase;
+    CHECK(vcRegister(part, m.AllocationBase, code_bytes));
+    prepare(&job, mark_three, (void *)word);
+    CHECK(vcSubmit(part, &job) == VC_PENDING && vcWait(part, &job, 2000) == VC_DONE);
+    CHECK(*word == 3);
+    prepare(&job, mark_three, &target); /* a static: still not there */
+    CHECK(vcSubmit(part, &job) == VC_PENDING && vcWait(part, &job, 2000) == VC_FAULT);
+    CHECK(job.fault.vector == 14 && job.fault.address == (vc_u32)&target);
+    say("  static not registered    ", &job);
+
+    /* A core thread needs the library's own code, which vcOpenEx registered. */
+    thread = vcThreadStart(part, counter, (void *)word, 0);
+    if (CHECK(thread != NULL)) {
+        CHECK(vcThreadOnWorker(thread));
+        vcThreadSignal(thread);
+        CHECK(vcWaitFor(part, word, 4, 2000));
+        stopped = vcThreadStop(thread, 2000);
+        CHECK(stopped == VC_DONE);
+        printf("  core thread: %lu after %lu signals, stopped with result %lu\n", *word - 3, 1ul,
+               stopped);
+    }
+    CHECK(vcUnregister(part, m.AllocationBase));
+    printf("  vcOpen took %lu ms with the module, vcOpenEx %lu ms without. Code %lu KB\n",
+           whole_ms, part_ms, code_bytes / 1024);
+    vcClose(part);
 }
 
 /* ---- memory ---- */
@@ -1458,7 +1544,7 @@ int main(int argc, char **argv)
     static const char *const names[] = { "basic", "registers", "faults", "needs",
                                          "threads", "memory", "parallel", "kill",
                                          "vxd", "speed", "video", "interface",
-                                         "types" };
+                                         "types", "module" };
     const char *only = NULL;
     vc_u32 soak = 0;
     int is_victim = 0;
@@ -1584,6 +1670,7 @@ int main(int argc, char **argv)
         case 10: test_video(); break;
         case 11: test_interface(); break;
         case 12: test_types(); break;
+        case 13: test_module(); break;
         }
     }
     vcClose(vc);

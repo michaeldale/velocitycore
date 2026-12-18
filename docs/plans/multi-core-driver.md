@@ -519,8 +519,9 @@ interface is frozen, none of them done yet:
 - say in `velcore.h` how to learn why `vcRegister` or `vcAlloc` failed.
 
 *Trial on real hardware, 18 Dec 2026:* five more findings. A wait that gives the hyperthread back (`vcWaitFor`),
-a test of write-combined memory on a worker and a README section for display drivers are done; the signal already
-skips the driver. Registering only parts of a module waits for Michael.
+a test of write-combined memory on a worker, a README section for display drivers and `vcOpenEx`, which leaves the
+module out, are done; the signal already skips the driver. This also covers the first list's "name the parts of a
+module to register".
 [Record](../decisions/2026-12-18-velocity9x-trial-findings.md)
 
 **Phase 5: hyperthreading on the Atom.**

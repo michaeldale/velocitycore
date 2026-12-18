@@ -9,7 +9,7 @@ from VMs.
 
 - **On the Atom N280 netbook**, `vcWaitFor` lets the hyperthread do the same work in 5.6% less time than
   beside a `vcRelax` loop, a worker writes write-combined memory as such after `vcMemoryTypesChanged`, and `vcThreadSignal` does not
-  call the driver while the workers use MWAIT. Full test passed (5,343 checks).
+  call the driver while the workers use MWAIT. `vcOpenEx` opens without the module. Full test passed (5,359 checks).
   [Record](decisions/2026-12-18-velocity9x-trial-findings.md)
 - **On the Atom N280 netbook** the hyperthread of the only core works as a worker, if switched on: full
   test passed (4,332 checks), pictures 1.66 times as fast, no cost while it sleeps.
@@ -60,7 +60,7 @@ From reading their source and documents on 2026-12-17:
 | Question | Answered in |
 |---|---|
 | Do cores come back after a real sleep? Tried only in VMware. | Hardware gate, with somebody at the PC |
-| Is anything missing in the interface for Velocity9x? Its trial asked for five things, see the plan, and five more on 18 Dec: [record](decisions/2026-12-18-velocity9x-trial-findings.md). Registering only parts of a module waits for Michael. Then freeze version 1. | Velocity9x trial |
+| Is anything missing in the interface for Velocity9x? Its trial asked for five things, see the plan, and five more on 18 Dec: [record](decisions/2026-12-18-velocity9x-trial-findings.md). `vcOpenEx` lets a program register only parts of its module. Then freeze version 1. | Velocity9x trial |
 | Does a worker write a real aperture write-combined? Tested with a stand-in on the netbook. | Velocity9x on the i5-4570 |
 | Does `vcWaitFor` help Velocity9x's own build, which a spin slowed by 28%? | Velocity9x trial |
 | Does the Velocity9x trial pass with the [deadlock](issues/2026-12-17-first-use-deadlock.md) fixed? | Velocity9x trial |

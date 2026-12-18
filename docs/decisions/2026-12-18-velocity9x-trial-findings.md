@@ -1,6 +1,6 @@
-# Velocity9x's trial findings: a wait that gives the hyperthread back, and write-combined memory on a worker
+# Velocity9x's trial findings: a wait that gives the hyperthread back, write-combined memory on a worker, and opening without the module
 
-Status: accepted. `vcWaitFor` is new in version 1, which is not frozen yet.
+Status: accepted. `vcWaitFor` and `vcOpenEx` are new in version 1, which is not frozen yet.
 Date: 2026-12-18
 
 ## Context
@@ -103,16 +103,30 @@ uncached MTRR. On both, PAT WC over MTRR UC is WC (SDM vol. 3, table 11-7), and 
 
 ## 4. vcOpen registers the whole calling module
 
-**Not changed; needs Michael's decision.** `vcOpen` registers every committed region of the module that contains the
+**`vcOpenEx` added, see below.** `vcOpen` registers every committed region of the module that contains the
 library: code, data and statics, because a worker may only touch registered memory and a program cannot be expected
 to name its own sections. For a 1.8 MB HAL that is about 460 pages. Each process's `vcOpen` brings them into memory
 and locks them, and they cannot be paged out while any client is open. The physical pages of a DLL are shared, so
 this is about 1.8 MB once, not once per process, plus the worker's page tables for each client. Velocity9x saw no
 fault. The cost of a `vcOpen` with a module that large has not been measured.
 
-A way to do it without changing the driver: a library call such as `vcOpenEx(api_version, VC_OPEN_NO_MODULE)` that
-skips the module, after which the program registers its sections with `vcRegister`, which exists. It is an addition
-to the interface, so it waits for Michael.
+**Added the same day, at Michael's request:** `vcOpenEx(api_version, flags)`. With `VC_OPEN_NO_MODULE` it registers
+only the library's own code (about 4.7 KB), and the program registers what its jobs and core threads use with
+`vcRegister`. Unknown flags are refused. `vcOpen` is `vcOpenEx` with no flags. Only the library changed; the driver
+did not.
+
+**Found while testing it: Open Watcom ends one function in another's code.** When two functions in one object end
+the same way, it compiles one to jump into the other's epilogue. `wdis` shows it in the library (`job_code` and the
+usual path of `vcLock` return through code before `job_code`) and in `VCTEST` (a core thread function returns through
+the end of an unrelated one). So a program must register whole code sections, not the pages of the functions it
+hands over, and the library registers all of its own code, not only the part that runs on workers. With only the
+function's own pages registered, the core thread faulted at the other function's `ret` when it was stopped (twice
+on the netbook, every time). `velcore.h` says so.
+
+`VCTEST /only module` checks it: an unknown flag is refused; a job in code not yet registered faults at that code;
+after the program registers its code section from the module's start, it runs; a static still faults; a core
+thread that uses `vcLock` runs and stops cleanly. Netbook: passed 3 of 3, and in the full test. The time of `vcOpen`
+for `VCTEST` (60 KB of code) is 0 to 3 ms either way, too small to compare; for the 1.8 MB HAL it is not measured.
 
 ## 5. Documentation for display drivers
 
@@ -126,11 +140,11 @@ come back.
 
 ## Also checked
 
-- QEMU jobs matrix (`run-qemu-matrix.ps1 -Jobs`): passed in six layouts (5,341 to 5,354 checks, and 1,017 without
+- QEMU jobs matrix (`run-qemu-matrix.ps1 -Jobs`): passed in six layouts (5,341 to 5,354 checks, 5,357 to 5,370 with the module test, and 1,017 without
   workers), with `vcWaitFor` spinning there because QEMU gives MONITOR no line size. QEMU shows no memory types in its
   times, so the write-combining times are not checked there. The `4cores-acpi` guest did not reach the desktop, twice,
   and did the same with the build before these changes (dafadac5), so that is the guest, not this change.
-- The full `VCTEST` on the netbook: 5,343 checks, none failed.
+- The full `VCTEST` on the netbook: 5,343 checks, none failed, and 5,359 with the module test added.
 
 - The interface numbers (`VC_DIOC_WAIT_FOR` 42, `VC_FEATURE_WAIT_FOR` 2) are in `tests/host/test_interface.c`.
 - `VC_API_VERSION` is unchanged. A program built before this works with the new driver, and a program that calls

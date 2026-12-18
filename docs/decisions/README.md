@@ -17,8 +17,8 @@ Date: YYYY-MM-DD
 ## Consequences
 ```
 
-- [2026-12-18 Velocity9x's trial findings: a wait that gives the hyperthread back, and
-  write-combined memory on a worker](2026-12-18-velocity9x-trial-findings.md)
+- [2026-12-18 Velocity9x's trial findings: a wait that gives the hyperthread back,
+  write-combined memory on a worker, and opening without the module](2026-12-18-velocity9x-trial-findings.md)
 - [2026-12-17 The Atom's hyperthread works and draws 1.66 times as fast, but shares its x87
   errors with Windows](2026-12-17-atom-netbook-hyperthread.md)
 - [2026-12-17 It works on the first real machine, an i5-4570: four cores draw 3.7 times as

@@ -57,6 +57,9 @@ it was not tested.
 - `VCTEST` checks that a worker writes write-combined memory as such after
   `vcMemoryTypesChanged`, and uncached before it. Passed on the netbook. The README has a
   section for display drivers.
+- `vcOpenEx` with `VC_OPEN_NO_MODULE` opens without registering the whole calling module, for
+  a large DLL that needs a small part of itself on the workers; the program registers that
+  part. Asked for by the Velocity9x trial. Tested on the netbook.
 - `VCBENCH.EXE` times the hand-over to a core thread, waiting in a loop or with `vcWaitFor`.
 - `VCSURVEY.EXE` reports the processors, APIC, memory types, and SSE and AVX support
   of a machine. It changes nothing. Tested on Windows 98 SE in QEMU and VMware.

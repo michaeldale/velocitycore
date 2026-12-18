@@ -12,6 +12,7 @@
  *   - its own stack (32 KB)
  *   - memory from vcAlloc, or registered with vcRegister
  *   - code and data of the module that called vcOpen, which is registered by it
+ *     (not with vcOpenEx and VC_OPEN_NO_MODULE)
  * It must not call Windows, the C runtime's input, output or memory functions,
  * or a DLL. Doing so ends the job with VC_FAULT. Compile it without stack
  * checks (Open Watcom: -s), because those use FS, which is empty on a worker.
@@ -113,6 +114,15 @@ typedef struct VC_JOB {
  * when it closes, or when that process ends. A DLL shared by several processes
  * opens one for each. */
 VC_CLIENT *__cdecl vcOpen(vc_u32 api_version);
+/* vcOpen with flags; unknown ones are refused (0). VC_OPEN_NO_MODULE leaves out
+ * the module: only the library's own code is registered, and the program
+ * registers with vcRegister the code and data its jobs and core threads use.
+ * For a large DLL that needs a small part of itself on the workers. Register
+ * whole code sections, not single functions: a compiler may end one function in
+ * another's code (Open Watcom does). VirtualQuery of a function gives its
+ * section from that page on; from AllocationBase it covers the section. */
+#define VC_OPEN_NO_MODULE 1ul
+VC_CLIENT *__cdecl vcOpenEx(vc_u32 api_version, vc_u32 flags);
 void __cdecl vcClose(VC_CLIENT *client); /* ends its jobs and core threads */
 int __cdecl vcGetInfo(VC_CLIENT *client, VC_INFO *info);
 const char *__cdecl vcReason(vc_u32 reason);

@@ -337,13 +337,37 @@ int __cdecl vcFree(VC_CLIENT *client, void *memory)
 
 /* ---- clients ---- */
 
+/*
+ * The library's code, all of it: from `clear`, the first function in this file,
+ * to `vcRelax`, the last. Not only job_code onwards: Open Watcom ends a function
+ * in another one's epilogue when they match (job_code and vcLock return through
+ * code before job_code; seen with wdis, 18 Dec 2026). If the order is not as
+ * expected, the whole module is registered instead.
+ */
+static int register_library(VC_CLIENT *client)
+{
+    vc_u32 first = (vc_u32)clear;
+    vc_u32 last = (vc_u32)vcRelax + 16; /* PAUSE and RET */
+
+    if (first > (vc_u32)job_code || (vc_u32)job_code > last || last - first > 65536ul) {
+        return register_module(client);
+    }
+    return register_range(client, first, last - first);
+}
+
 VC_CLIENT *__cdecl vcOpen(vc_u32 api_version)
+{
+    return vcOpenEx(api_version, 0);
+}
+
+VC_CLIENT *__cdecl vcOpenEx(vc_u32 api_version, vc_u32 flags)
 {
     VC_CLIENT *client;
     struct vc_open_reply reply;
     VC_INFO info;
 
-    if (api_version >> 16 != VC_API_VERSION >> 16) {
+    if (api_version >> 16 != VC_API_VERSION >> 16 || (flags & ~VC_OPEN_NO_MODULE)) {
+        SetLastError(ERROR_INVALID_PARAMETER);
         return NULL;
     }
     client = (VC_CLIENT *)VirtualAlloc(NULL, sizeof *client, MEM_RESERVE | MEM_COMMIT,
@@ -370,7 +394,8 @@ VC_CLIENT *__cdecl vcOpen(vc_u32 api_version)
             if (sizeof(struct shared) > reply.scratch_bytes) {
                 error = ERROR_INSUFFICIENT_BUFFER;
             } else if ((error = ask(client, VC_DIOC_INFO, NULL, 0, &info, sizeof info)) == 0 &&
-                       !register_module(client)) {
+                       !(flags & VC_OPEN_NO_MODULE ? register_library(client)
+                                                   : register_module(client))) {
                 error = GetLastError() ? GetLastError() : 1;
             } else if (!error) {
                 vc_u32 i;
