@@ -538,7 +538,8 @@ Looked for maintained Windows 9x programs that could use this. From their web pa
 - *First needed:* a MinGW library. The licence (MIT) lets GPL programs link it. mesa9x is by the author of smp.vxd.
 
 **Phase 6: release.**
-SDK with two samples, documentation, public repository, then offer adapters to other projects.
+SDK with two samples, documentation, public repository, then offer adapters to other projects. Broken down in the
+[adoption plan](adoption.md).
 
 ## 11. Decisions
 
