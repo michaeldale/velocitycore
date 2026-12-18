@@ -173,6 +173,17 @@ vc_u32 __cdecl vcParallelFor(VC_CLIENT *client, VC_PARALLEL_FUNCTION fn, void *a
 VC_THREAD *__cdecl vcThreadStart(VC_CLIENT *client, VC_THREAD_FUNCTION fn, void *arg,
                          vc_u32 needs);
 void __cdecl vcThreadSignal(VC_THREAD *thread); /* there is work */
+/*
+ * How long vcThreadWait looks for a signal, in microseconds, before its core
+ * sleeps. A signal seen while looking costs about a hundred cycles; waking a
+ * sleeping core costs a few thousand more. Make it longer than the gap between
+ * pieces of work to keep the thread awake; 0 sleeps at once. Looking keeps a
+ * real core busy, which costs nothing else, but on a hyperthread it slows the
+ * other thread of that core. VC_SPIN_DEFAULT: 200 us, or 5 us if any worker is
+ * a hyperthread. At most 1 second. Any time, from any thread.
+ */
+#define VC_SPIN_DEFAULT 0xFFFFFFFFul
+void __cdecl vcThreadSpin(VC_THREAD *thread, vc_u32 us);
 /* 0: still going. Otherwise its result, and `thread` is gone. Asks it to stop,
  * and ends it after timeout_ms. */
 vc_u32 __cdecl vcThreadStop(VC_THREAD *thread, vc_u32 timeout_ms);

@@ -60,6 +60,11 @@ it was not tested.
 - `vcOpenEx` with `VC_OPEN_NO_MODULE` opens without registering the whole calling module, for
   a large DLL that needs a small part of itself on the workers; the program registers that
   part. Asked for by the Velocity9x trial. Tested on the netbook.
+- Core threads look for work for a time, not a number of tries, and `vcThreadSpin` sets how long:
+  by default 200 us on real cores, so work that comes often no longer wakes a sleeping core each
+  time, and 5 us on hyperthreads, where looking slows the other thread. An idle worker looks
+  for 50 us. Tested on the netbook; not yet on a machine with real spare cores.
+  [Record](docs/decisions/2026-12-18-glidulator-performance-review.md)
 - `VCBENCH.EXE` times the hand-over to a core thread, waiting in a loop or with `vcWaitFor`.
 - `VCSURVEY.EXE` reports the processors, APIC, memory types, and SSE and AVX support
   of a machine. It changes nothing. Tested on Windows 98 SE in QEMU and VMware.

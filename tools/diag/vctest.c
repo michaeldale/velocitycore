@@ -521,6 +521,42 @@ static void test_threads(int local)
         printf("  vcWaitFor: 1000 pieces, and gave up after %lu ms of 100 (%s)\n", began,
                vcHas(vc, VC_FEATURE_WAIT_FOR) ? "MWAIT" : "spin");
     }
+    if (!local) {
+        /* vcThreadSpin: looking for a second must still let memory be taken
+         * away and the thread stop; 0 must still see every signal. */
+        void *spare = VirtualAlloc(NULL, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        vc_u32 spin;
+        DWORD began;
+        DWORD took;
+
+        for (spin = 0; spin < 3; spin++) {
+            vcThreadSpin(thread, spin == 0 ? 1000000ul : spin == 1 ? 0 : VC_SPIN_DEFAULT);
+            for (i = 1; i <= 200; i++) {
+                r->item[r->head % RING] = i;
+                r->head++;
+                expect += i;
+                vcThreadSignal(thread);
+                if (i % 50 == 0) {
+                    Sleep(1);
+                }
+                if (!CHECK(vcWaitFor(vc, &r->tail, r->head, 2000))) {
+                    break;
+                }
+            }
+        }
+        vcThreadSpin(thread, 1000000ul);
+        began = GetTickCount();
+        if (CHECK(spare != NULL)) {
+            *(volatile vc_u32 *)spare = 1;
+            CHECK(vcRegister(vc, spare, 4096));
+            CHECK(vcUnregister(vc, spare));
+            VirtualFree(spare, 0, MEM_RELEASE);
+        }
+        took = GetTickCount() - began;
+        CHECK(took < 500);
+        printf("  vcThreadSpin: 600 pieces at 1 s, 0 and the default; memory taken away "
+               "from a looking thread in %lu ms\n", took);
+    }
     CHECK(r->sum == expect);
     CHECK(vcThreadResult(thread) == VC_PENDING);
     CHECK(vcThreadStop(thread, 2000) == VC_DONE && r->ended);

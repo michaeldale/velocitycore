@@ -62,7 +62,7 @@ From reading their source and documents on 2026-12-17:
 | Do cores come back after a real sleep? Tried only in VMware. | Hardware gate, with somebody at the PC |
 | Is anything missing in the interface for Velocity9x? Its trial asked for five things, see the plan, and five more on 18 Dec: [record](decisions/2026-12-18-velocity9x-trial-findings.md). `vcOpenEx` lets a program register only parts of its module. Then freeze version 1. | Velocity9x trial |
 | Does a worker write a real aperture write-combined? Tested with a stand-in on the netbook. | Velocity9x on the i5-4570 |
-| Spin windows in time, and longer on real cores? [Review of Glidulator](decisions/2026-12-18-glidulator-performance-review.md) has six findings. | Michael, then the i5-4570 |
+| Does the 200 us look of a core thread pay on real cores, and does it slow core 0 (turbo)? Done on the netbook; [review of Glidulator](decisions/2026-12-18-glidulator-performance-review.md) has three more findings. | i5-4570 |
 | Does `vcWaitFor` help Velocity9x's own build, which a spin slowed by 28%? | Velocity9x trial |
 | Does the Velocity9x trial pass with the [deadlock](issues/2026-12-17-first-use-deadlock.md) fixed? | Velocity9x trial |
 | Does it all hold with KernelEx installed? | Before testers use it |

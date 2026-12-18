@@ -96,7 +96,7 @@ struct velcore_worker {
     vc_u32 tr;                 /* 3Ch */
     vc_u32 base_cr3;
     volatile vc_u32 features;  /* VC_NEED_* */
-    vc_u32 spin;
+    vc_u32 spin;               /* cycles it looks for work before sleeping */
     volatile vc_u32 in_job;
     volatile vc_u32 abort;     /* a VC_ result: end the job with it */
     volatile vc_u32 result;

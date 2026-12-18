@@ -34,7 +34,7 @@ W_REMAINING     equ 56                  ; settings that still differ afterwards
 W_TR            equ 60                  ; selector of W_TSS; W_TSS2 is the next
 W_BASE_CR3      equ 64
 W_FEATURES      equ 68
-W_SPIN          equ 72                  ; looks for work this often before sleep
+W_SPIN          equ 72                  ; cycles it looks for work before sleep
 W_IN_JOB        equ 76                  ; job code is running; it may be ended
 W_ABORT         equ 80                  ; not 0: end the job with this result
 W_RESULT        equ 84
@@ -150,8 +150,12 @@ idle:
         test    eax, eax
         jnz     run_job
 
+; W_SPIN is in cycles, so the time does not depend on how long a PAUSE takes:
+; from about 10 cycles to over 100 between processors.
         mov     ecx, [ebx+W_SPIN]
         jecxz   sleep
+        db      0Fh, 31h                ; RDTSC
+        push    eax                     ; when it began to look
         mov     edx, [ebx+W_SHARED]
         mov     esi, [ebx+W_SEEN_WORK]
         mov     edi, [ebx+W_DONE]
@@ -161,8 +165,13 @@ spin:
         cmp     edi, [ebx+W_REQUEST]
         jne     idle
         db      0F3h, 90h               ; PAUSE
-        dec     ecx
-        jnz     spin
+        push    edx
+        db      0Fh, 31h                ; RDTSC
+        sub     eax, [esp+4]
+        pop     edx
+        cmp     eax, ecx
+        jb      spin
+        add     esp, 4
 
 sleep:
         mov     edx, [ebx+W_SHARED]

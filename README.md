@@ -65,6 +65,9 @@ VelocityCore client is not shared:
 - **A large DLL.** `vcOpen` registers, and locks, the whole module. `vcOpenEx` with
   `VC_OPEN_NO_MODULE` leaves it out; then register the code sections and data the workers
   use. Whole sections, because a compiler may end one function in another's code.
+- **Feeding a core thread often.** `vcThreadSpin` sets how long it stays awake after its
+  work. Longer than the gap between pieces avoids a wake each time on a real core; on a
+  hyperthread keep it short, because looking slows the normal processor.
 - **Waiting for a hyperthread.** Where the worker is the other hyperthread of the
   normal processor, wait with `vcWaitFor`, not a loop of `vcRelax`.
 

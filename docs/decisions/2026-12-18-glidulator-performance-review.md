@@ -1,6 +1,6 @@
 # What Glidulator does for speed that VelocityCore does not
 
-Status: open. Six findings; none changed yet.
+Status: in progress. Finding 1 done; 2 to 4 open; 5 and 6 are for programs.
 Date: 2026-12-18
 
 ## Context
@@ -47,6 +47,39 @@ program set a core thread's window, for example `vcThreadSpin(thread, us)`: on a
 or Velocity9x's renderer could keep it awake for a whole frame. On core 0's hyperthread a long spin costs core 0,
 so the default there stays short. It adds a call to the interface, so it needs Michael's decision. Then measure on
 the i5-4570.
+
+**Done, at Michael's request, the same day.**
+
+- An idle worker on a real core looks for jobs for 50 us, timed with RDTSC (`FIRST_SPIN_US`, `src/vxd/cores.c`;
+  `worker32.asm`). A worker on a hyperthread still sleeps at once.
+- `vcThreadWait` looks for a signal for a time, not a count. New `vcThreadSpin(thread, us)` sets it for each core
+  thread, at most 1 second; `VC_SPIN_DEFAULT` is 200 us, or 5 us if any of the client's workers is a hyperthread.
+  The library cannot tell which worker a thread will get, so a mix of cores and hyperthreads gets the short one.
+- While looking, the thread still stops when asked and goes to its safe point when the driver needs it.
+  `VCTEST` checks both with a 1-second window, and 600 pieces with 1 second, 0 and the default.
+
+`VCBENCH /spin` sets the window, and now counts the caller's own steps in each gap: fewer steps mean core 0 was
+slowed. Netbook, 1,000 pieces each, two runs:
+
+| Caller's gap, window | Signal to start | Whole trip | Caller's steps a gap |
+|---|---|---|---|
+| 16,000 cycles, default (5 us) | 2,138 to 2,150 | 41,574 to 46,491 | 367 to 368 |
+| 16,000 cycles, 0 | 2,145 to 2,160 | 41,952 to 49,859 | 407 |
+| 16,000 cycles, 200 us | 153 to 166 | 39,968 to 40,876 | 354 to 355 |
+| 150,000 cycles, default | 2,159 to 2,161 | 41,723 to 41,795 | 3,952 to 3,961 |
+| 150,000 cycles, 200 us | 173 to 177 | 39,610 to 39,884 | 3,302 to 3,304 |
+
+(The `vcRelax` rows; `vcWaitFor` gives the same picture.) On the Atom's hyperthread a long window keeps the worker
+awake and the trip 5% shorter, but core 0 does 17% less of its own work. Even 5 us costs core 0 about 10% against
+sleeping at once when pieces come 16,000 cycles apart. So the short default stays for hyperthreads, and a program
+there should leave it, or set 0 if its pieces come far apart.
+
+Gates: the full `VCTEST` on the netbook (5,963 checks). QEMU `-Cores` and `-Jobs` passed in seven layouts (5,961 to
+5,974 checks, 1,017 without workers); `4cores-acpi` did not boot, as before these changes.
+
+**Not measured: real cores.** The 200 us default and the 50 us idle look are for them, and are untested on the
+i5-4570. A core that looks stays awake, which may take turbo headroom from core 0 even though it shares nothing else.
+`VCBENCH /gap 150000 /spin 200` against `/spin 0` there shows it in the caller's steps.
 
 ### 2. Two TLB flushes on each sleep and wake of a core thread
 

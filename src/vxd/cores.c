@@ -23,7 +23,7 @@
 #define IPI_STARTUP 0x4600ul
 #define IPI_NMI 0x4400ul
 
-#define FIRST_SPIN 4000ul /* looks for work before the first sleep, about 50 us */
+#define FIRST_SPIN_US 50ul /* a worker on a real core looks for work this long first */
 
 /* Pages of the locked block. Workers follow, WORKER_PAGES each. */
 #define PAGE_SHARED 0
@@ -498,7 +498,9 @@ static void prepare_worker(vc_u32 index)
     w->start = start_physical;
     w->base_cr3 = velcore_base.physical;
     w->settings_seen = shared->generation; /* it starts with the present ones */
-    w->spin = choice.kind[index] == VC_KIND_CORE ? FIRST_SPIN : 0;
+    /* In cycles: a count of PAUSEs would take ten times longer on some processors
+     * than on others. A hyperthread sleeps at once: looking slows its sibling. */
+    w->spin = choice.kind[index] == VC_KIND_CORE ? FIRST_SPIN_US * report.cycles_per_us : 0;
     w->begin = velcore_worker_begin;
     w->next = velcore_worker_next;
     w->finish = velcore_worker_finish;

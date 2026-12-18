@@ -12,7 +12,13 @@
 
 #define NO_SLOT 0xFFFFFFFFul
 #define SPIN_WAIT 2000ul  /* looks at a result this often before giving way */
-#define THREAD_SPIN 400ul /* looks for a signal this often before sleeping */
+/* How long vcThreadWait looks for a signal before the core sleeps. A wake costs
+ * about 2,000 cycles more than a signal seen while looking (Atom N280,
+ * docs/decisions/2026-12-18-glidulator-performance-review.md). On a hyperthread
+ * looking slows the other thread of the core, so it is short there. */
+#define THREAD_SPIN_CORE_US 200ul
+#define THREAD_SPIN_THREAD_US 5ul
+#define THREAD_SPIN_MOST_US 1000000ul
 #define UNREGISTER_MS 5000ul
 #define MAX_PARTS 64
 #define WAIT_FOR_SPIN 64ul /* vcWaitFor looks this often before it gives way */
@@ -24,6 +30,7 @@ struct VC_THREAD {
     volatile vc_u32 seen;
     VC_CLIENT *client;
     vc_u32 number; /* slot number */
+    volatile vc_u32 spin; /* cycles vcThreadWait looks before sleeping */
     /* as a Windows thread */
     HANDLE event;
     HANDLE thread;
@@ -59,6 +66,8 @@ struct VC_CLIENT {
     vc_u32 reason;
     vc_u32 looked; /* when it last tried although there were no workers */
     vc_u32 sibling; /* a worker is the other hyperthread of the normal processor */
+    vc_u32 hyperthreads; /* a worker shares its core with another processor */
+    vc_u32 cycles_per_us;
 };
 
 static void __cdecl job_code(void *arg);
@@ -77,6 +86,8 @@ extern vc_u32 x87_control(void);
 #pragma aux x87_control = "push 0" "fnstcw word ptr [esp]" "pop eax" value [eax];
 extern vc_u32 sse_control(void);
 #pragma aux sse_control = ".686" ".xmm" "push 0" "stmxcsr [esp]" "pop eax" value [eax];
+extern vc_u32 read_tsc(void);
+#pragma aux read_tsc = 0x0F 0x31 value [eax] modify [edx];
 extern vc_u32 worker_wait(vc_u32 seen);
 #pragma aux worker_wait = "mov eax, 1" "int 3Eh" parm [ecx] value [eax];
 
@@ -403,9 +414,13 @@ VC_CLIENT *__cdecl vcOpenEx(vc_u32 api_version, vc_u32 flags)
                 client->workers = info.workers;
                 client->features = info.core0_features;
                 client->reason = info.reason;
+                client->cycles_per_us = info.cycles_per_us ? info.cycles_per_us : 1000ul;
                 for (i = 0; i < info.workers && i < VC_INFO_WORKERS; i++) {
                     if (info.worker[i].kind == VC_WORKER_BOOT_THREAD) {
                         client->sibling = 1;
+                    }
+                    if (info.worker[i].kind != VC_WORKER_CORE) {
+                        client->hyperthreads = 1;
                     }
                 }
             }
@@ -805,6 +820,8 @@ VC_THREAD *__cdecl vcThreadStart(VC_CLIENT *client, VC_THREAD_FUNCTION fn, void 
     thread->fn = fn;
     thread->arg = arg;
     thread->seen = 0;
+    thread->spin = 0;
+    vcThreadSpin(thread, VC_SPIN_DEFAULT);
     thread->stop = 0;
     thread->finished = 0;
     thread->event = NULL;
@@ -850,6 +867,21 @@ void __cdecl vcThreadSignal(VC_THREAD *thread)
         exchange_locked(&thread->slot->sleeping, 0)) {
         ask(thread->client, VC_DIOC_WAKE, &thread->number, sizeof thread->number, NULL, 0);
     }
+}
+
+/* Which processor a thread will get is not known here, so the default is the
+ * short one wherever this client has workers on hyperthreads. */
+void __cdecl vcThreadSpin(VC_THREAD *thread, vc_u32 us)
+{
+    VC_CLIENT *client = thread->client;
+
+    if (us == VC_SPIN_DEFAULT) {
+        us = client->hyperthreads ? THREAD_SPIN_THREAD_US : THREAD_SPIN_CORE_US;
+    }
+    if (us > THREAD_SPIN_MOST_US) {
+        us = THREAD_SPIN_MOST_US;
+    }
+    thread->spin = us * (client->cycles_per_us ? client->cycles_per_us : 1000ul);
 }
 
 vc_u32 __cdecl vcThreadResult(VC_THREAD *thread)
@@ -916,14 +948,15 @@ static void __cdecl thread_code(void *arg)
 int __cdecl vcThreadWait(VC_THREAD *self)
 {
     struct vc_slot *slot = self->slot;
-    vc_u32 spin;
+    vc_u32 began;
     vc_u32 seen;
 
     if (!slot) {
         WaitForSingleObject(self->event, INFINITE);
         return !self->stop;
     }
-    for (spin = 0; spin < THREAD_SPIN; spin++) {
+    began = read_tsc();
+    for (;;) {
         if (slot->pause) {
             break; /* the driver wants the thread to stay in its call below */
         }
@@ -934,6 +967,9 @@ int __cdecl vcThreadWait(VC_THREAD *self)
         if (seen != self->seen) {
             self->seen = seen;
             return 1;
+        }
+        if (read_tsc() - began >= self->spin) {
+            break;
         }
         relax();
     }

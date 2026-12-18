@@ -16,6 +16,7 @@
  *
  *   VCBENCH [/log FILE] [/pieces N] [/gap CYCLES] [/halt | /fresh]
  *   /gap    the caller's work between pieces in the second pair of runs
+ *   /spin   vcThreadSpin for the core thread, in microseconds
  *   /halt   restarts the cores sleeping with HLT and not MWAIT, if no other
  *           program uses them, so that vcThreadSignal has to call the driver
  *   /fresh  stops them first, so that they start as usual
@@ -55,6 +56,7 @@ struct sums {
     double signal, start, work, trip;
     vc_u32 least_trip;
     vc_u32 late; /* pieces not done within LIMIT_MS */
+    double caller; /* the caller's own steps in its gaps */
 };
 
 static FILE *out;
@@ -62,6 +64,7 @@ static VC_CLIENT *vc;
 static struct bench *b;
 static volatile vc_u32 sink;
 static vc_u32 gap_cycles = 150000ul;
+static vc_u32 spin_us = VC_SPIN_DEFAULT;
 
 /* ---- runs on the worker as well ---- */
 
@@ -105,15 +108,20 @@ static void __cdecl worker(VC_THREAD *self, void *arg)
 
 /* ---- the normal processor ---- */
 
-static void caller_work(vc_u32 how_long)
+/* Works for that long; gives how many steps it did, which drops when the other
+ * thread of the core is busy. */
+static vc_u32 caller_work(vc_u32 how_long)
 {
     vc_u32 began = cycles();
     vc_u32 x = 1;
+    vc_u32 steps = 0;
 
     while (cycles() - began < how_long) {
         x = x * 69069ul + 1;
+        steps++;
     }
     sink = x;
+    return steps;
 }
 
 static void add(struct sums *s, vc_u32 signal, vc_u32 start, vc_u32 work_cycles,
@@ -143,7 +151,7 @@ static void run(VC_THREAD *thread, int way, vc_u32 gap, vc_u32 pieces, struct su
         vc_u32 want;
 
         if (gap) {
-            caller_work(gap);
+            s->caller += caller_work(gap);
         }
         want = b->ready + 1;
         raised = cycles();
@@ -180,9 +188,9 @@ static void show(const char *name, const struct sums *s)
     double n = s->pieces ? s->pieces : 1;
 
     fprintf(out, "  %-34s %6lu pieces: signal %6.0f, start %6.0f, work %6.0f, trip %6.0f"
-                 " (least %lu)%s\n",
+                 " (least %lu), caller %.0f steps%s\n",
             name, s->pieces, s->signal / n, s->start / n, s->work / n, s->trip / n,
-            s->least_trip == 0xFFFFFFFFul ? 0ul : s->least_trip,
+            s->least_trip == 0xFFFFFFFFul ? 0ul : s->least_trip, s->caller / n,
             s->late ? ", STOPPED: a piece was late" : "");
     fflush(out);
 }
@@ -239,6 +247,8 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show_ho
             pieces = strtoul(word, NULL, 10);
         } else if (stricmp(word, "/gap") == 0 && (word = strtok(NULL, " ")) != NULL) {
             gap_cycles = strtoul(word, NULL, 10);
+        } else if (stricmp(word, "/spin") == 0 && (word = strtok(NULL, " ")) != NULL) {
+            spin_us = strtoul(word, NULL, 10);
         } else if (stricmp(word, "/halt") == 0) {
             halt = 2;
         } else if (stricmp(word, "/fresh") == 0) {
@@ -328,7 +338,12 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show_ho
         fprintf(out, "vcThreadStart failed\n");
         return 2;
     }
-    fprintf(out, "core thread on a worker: %s\n", vcThreadOnWorker(thread) ? "yes" : "no");
+    vcThreadSpin(thread, spin_us);
+    fprintf(out, "core thread on a worker: %s, looks %s\n", vcThreadOnWorker(thread) ? "yes" : "no",
+            spin_us == VC_SPIN_DEFAULT ? "the default time" : "as asked");
+    if (spin_us != VC_SPIN_DEFAULT) {
+        fprintf(out, "  for %lu us\n", spin_us);
+    }
     fprintf(out, "cycles per piece, averages:\n");
     fflush(out);
     for (i = 0; i < 2; i++) { /* twice, in turn, to see how much they vary */
