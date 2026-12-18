@@ -6,8 +6,10 @@ shipping. The header [`include/velocitycore/velcore.h`](../include/velocitycore/
 each call; this page says how they fit together.
 
 **The interface is version 1 and not frozen yet.** Calls may still change before the first release. A program
-built against version 1 will keep working with every later driver, and with no driver at all. The licence is not
-decided yet, so ask before you ship VelocityCore with something.
+built against version 1 will keep working with every later driver, and with no driver at all.
+
+VelocityCore is under the [MIT licence](../LICENSE): use it in any program or driver, open or closed, and ship
+the driver with it, as long as the licence notice goes along.
 
 ## Is it worth it?
 
@@ -238,6 +240,7 @@ client per process, write-combined memory and `vcMemoryTypesChanged`.
 ## Shipping
 
 - Link `velcore.lib` into your program. Nothing else is needed for it to run without VelocityCore.
+- Include the text of [`LICENSE`](../LICENSE) with your program or its documentation.
 - To install the driver from your own setup, put `VCSETUP.EXE` and `VELCORE.VXD` together and run
   `VCSETUP /driver`. It installs or updates the driver only, never replaces a newer one, and shows no window.
   Exit code 0: done; 3: done, Windows must restart; 1: failed. It writes `VCSETUP.LOG`.

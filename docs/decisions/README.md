@@ -17,6 +17,7 @@ Date: YYYY-MM-DD
 ## Consequences
 ```
 
+- [2026-12-18 VelocityCore is licensed under MIT](2026-12-18-mit-licence.md)
 - [2026-12-18 What Glidulator does for speed that VelocityCore does not](2026-12-18-glidulator-performance-review.md)
 - [2026-12-18 Velocity9x's trial findings: a wait that gives the hyperthread back,
   write-combined memory on a worker, and opening without the module](2026-12-18-velocity9x-trial-findings.md)

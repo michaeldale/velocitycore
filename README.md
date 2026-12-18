@@ -110,4 +110,5 @@ Glidulator's documentation of the problems it met shaped the design.
 
 ## Licence
 
-Not decided yet. It will be settled before the first public release.
+MIT, see [LICENSE](LICENSE). Programs and drivers under any licence may link the library and ship the driver, if
+the notice goes with them. [Record](docs/decisions/2026-12-18-mit-licence.md)

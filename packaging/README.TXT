@@ -38,6 +38,10 @@ TEST
 
   The report has no names, files or addresses of yours.
 
+LICENCE
+
+  MIT. See LICENSE.TXT.
+
 REMOVE
 
   Control Panel, Add/Remove Programs, VelocityCore. No restart is needed.

@@ -14,7 +14,7 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
   can lock the machine hard.
 - **Ground-up code.** Do not copy code from Glidulator (GPL), smp.vxd (MIT), Linux
   (GPL), APEMU or KernelEx (GPL). Reading them for how the hardware and Windows behave is fine; cite the file and
-  commit. The licence of this project is not decided.
+  commit. This project is MIT (`LICENSE`), so GPL code can never come in.
 - **Do not contact** the authors of those projects, or post about this one, unless
   Michael asks.
 

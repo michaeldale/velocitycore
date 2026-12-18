@@ -75,8 +75,8 @@ a fault loses that core for the rest of the session, and waiting cores spin at f
 
 **Decision (Michael, 17 Dec 2026):** build from the ground up. Follow GLSMP's model of running code
 written for the purpose, and do not move Windows threads. Treat the traps Glidulator documented as
-requirements. Do not copy code from Glidulator. The licence is still undecided, and new code keeps
-every option open. Record: [ground-up build](../decisions/2026-12-17-ground-up-build.md).
+requirements. Do not copy code from Glidulator. The licence is MIT since 18 Dec 2026
+([record](../decisions/2026-12-18-mit-licence.md)), so no GPL code may come in. Record: [ground-up build](../decisions/2026-12-17-ground-up-build.md).
 
 ## 3. Requirements
 
@@ -535,7 +535,7 @@ Looked for maintained Windows 9x programs that could use this. From their web pa
   multithreaded, but it makes code as it runs).
 - *In part:* DOSBox-X, for scaling and its Voodoo drawing. Browsers such as RetroZilla, for decoding pictures.
 - *Little gain:* encryption, so SSH clients and HTTPS. The network is far slower. Estimated, not measured.
-- *First needed:* a MinGW library, and a licence that GPL programs can link with. mesa9x is by the author of smp.vxd.
+- *First needed:* a MinGW library. The licence (MIT) lets GPL programs link it. mesa9x is by the author of smp.vxd.
 
 **Phase 6: release.**
 SDK with two samples, documentation, public repository, then offer adapters to other projects.
@@ -545,7 +545,7 @@ SDK with two samples, documentation, public repository, then offer adapters to o
 | # | Question | Answer (Michael, 17 Dec 2026) |
 |---|---|---|
 | 1 | Jobs only, or threads too? | Code must be written for it. Threads are fine if they perform better. Plan: support both, see 4.3. |
-| 2 | Fork or new code, and licence | New code from the ground up. Licence not decided. Must be settled before the first public release. |
+| 2 | Fork or new code, and licence | New code from the ground up. Licence: MIT (Michael, 18 Dec 2026, [record](../decisions/2026-12-18-mit-licence.md)). |
 | 3 | First client | Velocity9x software Direct3D |
 | 4 | First Windows version | 98 SE |
 | 5 | Machines that may be crashed | VMs, the i5-4570 and the netbook |

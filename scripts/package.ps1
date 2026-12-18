@@ -27,6 +27,8 @@ foreach ($name in "VCSETUP.EXE", "VELCORE.VXD", "VELCORE.INF", "VCPANEL.EXE", "V
 $text = Get-Content -Raw -LiteralPath (Join-Path $repoRoot "packaging\README.TXT")
 $text = $text.Replace("@VERSION@", $version).Replace("@BUILD@", $build) -replace "\r?\n", "`r`n"
 [IO.File]::WriteAllText((Join-Path $folder "README.TXT"), $text, [Text.Encoding]::ASCII)
+$licence = (Get-Content -Raw -LiteralPath (Join-Path $repoRoot "LICENSE")) -replace "\r?\n", "`r`n"
+[IO.File]::WriteAllText((Join-Path $folder "LICENSE.TXT"), $licence, [Text.Encoding]::ASCII)
 
 $zip = Join-Path $repoRoot "VelocityCore-$version-test.zip"
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip }

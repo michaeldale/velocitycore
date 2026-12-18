@@ -21,6 +21,5 @@ tracks progress only.
 
 - Signing key for updates, and the entry on the update server
 - When to [freeze interface version 1](docs/decisions/2026-12-17-interface-version-1.md): after the Velocity9x trial
-- Licence, before the first public release
 - Whether to contact the smp.vxd and Glidulator authors, due for review now that Phase 0 is done
 - Final name
