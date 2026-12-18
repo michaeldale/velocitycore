@@ -27,8 +27,10 @@ from VMs.
 - The interface can grow without breaking older programs, display drivers can pass on new
   memory types, the cores survive sleep in VMware, and they are left alone when another
   multi-core driver is loaded. [Record](decisions/2026-12-17-interface-version-1.md)
-- `VCSETUP.EXE` installs, updates without a restart, refuses to go back to an older version, and
-  removes. `VCPANEL.EXE` shows the cores and their load, with a taskbar icon, settings, a test
+- `VCSETUP.EXE` installs, updates, refuses to go back to an older version, and removes. Over a
+  loaded driver an update takes effect at the next restart, and `VCSETUP /list` names the build
+  loaded and the size, CRC32, SHA-256 and build on disk (QEMU, netbook;
+  [issue](issues/2026-12-19-3dmark03-timer-hardware-not-found.md)). `VCPANEL.EXE` shows the cores and their load, with a taskbar icon, settings, a test
   and a report. [Record](decisions/2026-12-17-phase3-setup-and-panel.md)
 - Programs and other VxDs run jobs and core threads on the workers, with their own memory,
   time limits and features. Bad pointers, Windows calls, endless loops and a killed program

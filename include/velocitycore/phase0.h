@@ -24,7 +24,10 @@ struct velcore_state {
     vc_u32 shutdowns;
     vc_u32 last_function;
     vc_u32 active;
+    /* From 0.1.0 builds of 19 Dec 2026 on; `bytes` is 48 without it. */
+    char build[64]; /* "VelocityCore 0.1.0 <commit>", zeros after */
 };
+#define VELCORE_STATE_OLD_BYTES 48u
 
 /* VCSURVEY.VXD: in {physical address}, out up to 4096 bytes from there. */
 #define VCSURVEY_DIOC_READ 1

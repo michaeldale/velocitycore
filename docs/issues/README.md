@@ -20,6 +20,8 @@ Filed: YYYY-MM-DD. Found in: <version and build ID>, <VM or machine>.
 
 ## Open
 
+- [2026-12-19 3DMark03 stops at "Timer hardware not found" when Windows has no 1 ms timer periods
+  left](2026-12-19-3dmark03-timer-hardware-not-found.md)
 - [2026-12-17 A shutdown with a core in use once stopped at the
   desktop](2026-12-17-shutdown-stopped-at-desktop.md)
 

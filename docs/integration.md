@@ -243,7 +243,9 @@ client per process, write-combined memory and `vcMemoryTypesChanged`.
 - Include the text of [`LICENSE`](../LICENSE) with your program or its documentation.
 - To install the driver from your own setup, put `VCSETUP.EXE` and `VELCORE.VXD` together and run
   `VCSETUP /driver`. It installs or updates the driver only, never replaces a newer one, and shows no window.
-  Exit code 0: done; 3: done, Windows must restart; 1: failed. It writes `VCSETUP.LOG`.
+  Exit code 0: done; 3: done, Windows must restart; 1: failed. It writes `VCSETUP.LOG`. A driver Windows
+  has loaded is never swapped while it runs: the new file loads at the next start, and the exit code is 3.
+  `VCSETUP /list` names the build loaded and the build, size and SHA-256 of the file on disk.
 - The user decides in the VelocityCore panel whether hyperthreads are used, or whether VelocityCore is used at all.
   Your program follows that without asking.
 

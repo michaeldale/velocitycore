@@ -34,7 +34,12 @@ if (-not $Version) {
 }
 $number = [version]$Version
 $buildId = (& git -C $repoRoot rev-parse --short=8 HEAD)
-if (& git -C $repoRoot status --porcelain) { $buildId += "-dirty" }
+# A build from changed files is not the commit, and two of them can differ, so
+# it carries the time it was made (UTC). VCSETUP /list shows it for the driver
+# that is loaded and the one on disk (docs/issues/2026-12-19-3dmark03-timer-hardware-not-found.md).
+if (& git -C $repoRoot status --porcelain) {
+    $buildId += "-dirty-" + (Get-Date).ToUniversalTime().ToString("yyyyMMdd-HHmmss")
+}
 
 function Invoke-Tool([string]$Name, [string]$Path, [string[]]$Arguments) {
     Push-Location $work
@@ -160,10 +165,14 @@ Build-Program "test_rules" "nt" $work @("tests\host\test_rules.c", "src\common\r
 if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
 
 Set-Content -LiteralPath (Join-Path $work "VCBUILD.INC") -Encoding Ascii -Value @(
-    "velcore_build_text db `"VelocityCore $Version $buildId`", 0"
-    "    align 4"
     "VELCORE_VERSION equ $(($number.Major -shl 16) + ($number.Minor -shl 8) + $number.Build)"
 )
+# The driver's build text: 64 bytes in its state block (include\velocitycore\phase0.h).
+$buildText = "VelocityCore $Version $buildId"
+if ($buildText.Length -gt 63) { throw "The build text is longer than 63 characters: $buildText" }
+$textLines = @("    db `"$buildText`", 0")
+if ($buildText.Length -lt 63) { $textLines += "    db $(63 - $buildText.Length) dup (0)" }
+Set-Content -LiteralPath (Join-Path $work "VCBTEXT.INC") -Encoding Ascii -Value $textLines
 Set-Content -LiteralPath (Join-Path $work "blobs.h") -Encoding Ascii -Value (@(Convert-Blob "start16") + @(Convert-Blob "worker32"))
 $driverObjects = "src\vxd\cores.c", "src\vxd\space.c", "src\vxd\jobs.c", "src\common\select.c", "src\common\topology.c",
     "src\common\rules.c" | ForEach-Object { Build-DriverC $_ }
@@ -188,6 +197,7 @@ Build-Program "VCBENCH" "nt_win" $Output @("tools\diag\vcbench.c") @("-s", "-ox"
 Build-Program "VCDEMO" "nt_win" $Output @("samples\vcdemo.c") @("-s", "-ox") $library "logo\icon.rc"
 Build-Program "VCPANEL" "nt_win" $Output @("tools\panel\vcpanel.c") -Resource "tools\panel\vcpanel.rc"
 Build-Program "VCSTAT" "nt" $Output @("tools\diag\vcstat.c")
+Build-Program "VCPERIOD" "nt_win" $Output @("tools\diag\vcperiod.c") @("-s") "winmm.lib"
 Build-Program "VCCORES" "nt" $Output @("tools\diag\vccores.c")
 Build-Program "VCSETUP" "nt_win" $Output @("tools\setup\vcsetup.c") @() "ole32.lib uuid.lib" "logo\icon.rc"
 

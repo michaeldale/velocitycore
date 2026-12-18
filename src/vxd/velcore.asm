@@ -35,7 +35,7 @@ VELCORE_DIOC_STATE equ 1            ; out: the block at velcore_state
 VC_DIOC_OPEN       equ 32           ; this and above: include\velocitycore\driver.h
 
 VxD_LOCKED_DATA_SEG
-include VCBUILD.INC                 ; velcore_build_text, VELCORE_VERSION
+include VCBUILD.INC                 ; VELCORE_VERSION
 
 ; Keep in step with struct velcore_state in include\velocitycore\phase0.h.
 velcore_state       label dword
@@ -51,6 +51,10 @@ velcore_removes     dd 0            ; CONFIG_REMOVE
 velcore_shutdowns   dd 0            ; CONFIG_SHUTDOWN
 velcore_last        dd -1           ; last configuration function, any kind
 velcore_active      dd 0            ; 1 between a start and a stop
+; "VelocityCore 0.1.0 <commit>", zeros after: which build this is. A build from
+; changed files has the time it was made in it, so no two builds share one.
+velcore_build_text  label byte
+include VCBTEXT.INC                 ; 64 bytes, from build.ps1
 velcore_state_end   label dword
 
 public velcore_image
@@ -395,9 +399,15 @@ BeginProc VELCORE_DeviceIoControl
     cmp     ecx, VELCORE_DIOC_STATE
     jne     short VELCORE_Dioc_Cores
 
+    ; Programs built before the build text was added ask for the first 48
+    ; bytes only, and get them.
     mov     ecx, velcore_state_end - velcore_state
     cmp     [esi.cbOutBuffer], ecx
+    jae     short VELCORE_Dioc_Whole
+    mov     ecx, velcore_build_text - velcore_state
+    cmp     [esi.cbOutBuffer], ecx
     jb      short VELCORE_Dioc_Small
+VELCORE_Dioc_Whole:
     mov     edx, [esi.lpcbBytesReturned]
     test    edx, edx
     jz      short VELCORE_Dioc_Copy

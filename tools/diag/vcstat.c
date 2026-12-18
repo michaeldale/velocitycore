@@ -25,13 +25,16 @@ int main(int argc, char **argv)
     }
     memset(&state, 0, sizeof state);
     if (!DeviceIoControl(driver, VELCORE_DIOC_STATE, NULL, 0, &state,
-                         sizeof state, &got, NULL) || got != sizeof state) {
+                         sizeof state, &got, NULL) || got < VELCORE_STATE_OLD_BYTES) {
         printf("VELCORE did not answer (error %lu)\n", GetLastError());
         CloseHandle(driver);
         return 2;
     }
     printf("VELCORE %lu.%lu.%lu is loaded\n", state.version >> 16,
            (state.version >> 8) & 255, state.version & 255);
+    state.build[sizeof state.build - 1] = 0;
+    printf("build: %s\n", got >= sizeof state ? state.build
+                                              : "not given (a driver from before 19 Dec 2026)");
     printf("devnodes=%lu load_type=%lu register=%ld\n", state.devnodes,
            state.load_type, (long)state.register_result);
     printf("starts=%lu stops=%lu removes=%lu shutdowns=%lu last=%ld active=%lu\n",

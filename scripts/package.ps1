@@ -21,7 +21,7 @@ $folder = Join-Path $repoRoot "build\tester\VelocityCore"
 if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $folder | Out-Null
 foreach ($name in "VCSETUP.EXE", "VELCORE.VXD", "VELCORE.INF", "VCPANEL.EXE", "VCDEMO.EXE",
-    "VCTEST.EXE", "VCTESTD.VXD", "VCSURVEY.EXE", "VCSURVEY.VXD") {
+    "VCTEST.EXE", "VCTESTD.VXD", "VCSURVEY.EXE", "VCSURVEY.VXD", "VCPERIOD.EXE") {
     Copy-Item -LiteralPath (Join-Path $built $name) -Destination $folder
 }
 $text = Get-Content -Raw -LiteralPath (Join-Path $repoRoot "packaging\README.TXT")

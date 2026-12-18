@@ -70,5 +70,15 @@ it was not tested.
 - A guide for people who use VelocityCore in their programs and drivers:
   [docs/integration.md](docs/integration.md). Its examples were built and run on the i5-4570.
 - `VCBENCH.EXE` times the hand-over to a core thread, waiting in a loop or with `vcWaitFor`.
+- Setup no longer swaps a driver Windows has loaded: the new file loads at the next restart, and
+  `VCSETUP` says so and exits with 3. Before, two builds of the same version could not be told
+  apart. Every driver now carries its build ("-dirty-" and the time for a build from changed
+  files), and `VCSETUP /list` names the build loaded and the size, CRC32, SHA-256 and build of
+  the file on disk. `VCSTAT` shows the build too. Tested in QEMU and on the netbook.
+- `VCPERIOD.EXE` shows how many 1 ms timer periods Windows still grants. Windows 98 SE grants
+  255 and does not take back those of a program that exits or is killed without ending them;
+  then 3DMark03 stops at "Timer hardware not found". That is what the Velocity9x trial saw on
+  the i5-4570; it was reproduced on the netbook with and without VelocityCore.
+  [Issue](docs/issues/2026-12-19-3dmark03-timer-hardware-not-found.md)
 - `VCSURVEY.EXE` reports the processors, APIC, memory types, and SSE and AVX support
   of a machine. It changes nothing. Tested on Windows 98 SE in QEMU and VMware.

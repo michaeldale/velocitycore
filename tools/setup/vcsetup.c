@@ -4,10 +4,12 @@
  *   VCSETUP /install   installs, or updates an older version. Leaves a newer one
  *   VCSETUP /driver    the same, the driver only, for other products' setups
  *   VCSETUP /remove
- *   VCSETUP /list      shows the installed VelocityCore devices
+ *   VCSETUP /list      shows the installed VelocityCore devices, the build Windows has
+ *                      loaded and the size, CRC32, SHA-256 and build of the file on disk
  * With an option it shows no window. Writes VCSETUP.LOG beside the program, or
  * in the temporary folder if it cannot.
- * Exit code: 0 done, 1 failed, 3 done but Windows must restart.
+ * Exit code: 0 done, 1 failed, 3 done but Windows must restart (for /list: the
+ * loaded driver is not the build on disk).
  *
  * SETUPAPI.DLL is loaded by hand: Windows 95 may not have these functions.
  */
@@ -17,6 +19,7 @@
 #include <shlobj.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "velocitycore/build.h"
@@ -27,6 +30,7 @@
 #define DEVICE_NAME "VelocityCore multi-core driver"
 #define CLASS_KEY "System\\CurrentControlSet\\Services\\Class\\System"
 #define DEVICE_KEY "Enum\\ROOT\\SYSTEM"
+#define SETTINGS_KEY "Software\\VelocityCore"
 
 static const GUID system_class = {
     0x4d36e97dL, 0xe325, 0x11ce, { 0xbf, 0xc1, 0x08, 0x00, 0x2b, 0xe1, 0x03, 0x18 }
@@ -252,33 +256,180 @@ static BOOL same_file(const char *one, const char *two)
     return same;
 }
 
-static DWORD running_version(void)
+/* The driver Windows has loaded. Drivers before 19 Dec 2026 give no build. */
+struct loaded {
+    BOOL open;
+    DWORD version;
+    char build[64];
+};
+
+static void read_loaded(struct loaded *now)
 {
     struct velcore_state state;
     DWORD got = 0;
     HANDLE driver = CreateFile("\\\\.\\VELCORE", 0, 0, NULL, 0, 0, NULL);
 
+    memset(now, 0, sizeof *now);
     memset(&state, 0, sizeof state);
-    if (driver != INVALID_HANDLE_VALUE) {
-        DeviceIoControl(driver, VELCORE_DIOC_STATE, NULL, 0, &state, sizeof state, &got, NULL);
-        CloseHandle(driver);
+    if (driver == INVALID_HANDLE_VALUE) {
+        return;
     }
-    return state.version;
+    now->open = TRUE;
+    if (DeviceIoControl(driver, VELCORE_DIOC_STATE, NULL, 0, &state, sizeof state, &got,
+                        NULL) && got >= VELCORE_STATE_OLD_BYTES) {
+        now->version = state.version;
+        if (got >= sizeof state) {
+            memcpy(now->build, state.build, sizeof now->build - 1);
+        }
+    }
+    CloseHandle(driver);
 }
 
-/* Programs and drivers that use the driver now. */
-static DWORD users(void)
-{
-    struct vc_status status;
-    DWORD got = 0;
-    HANDLE driver = CreateFile("\\\\.\\VELCORE", 0, 0, NULL, 0, 0, NULL);
+/* ---- what a file is: size, CRC32, SHA-256 and build text ---- */
 
-    memset(&status, 0, sizeof status);
-    if (driver != INVALID_HANDLE_VALUE) {
-        DeviceIoControl(driver, VC_DIOC_STATUS, NULL, 0, &status, sizeof status, &got, NULL);
-        CloseHandle(driver);
+struct identity {
+    BOOL found;
+    DWORD size;
+    DWORD crc;
+    char sha[65];
+    char build[64]; /* "VelocityCore 0.1.0 <commit>", or empty */
+};
+
+static DWORD crc_table[256];
+
+static void crc_begin(void)
+{
+    DWORD c;
+    int n;
+    int k;
+
+    for (n = 0; n < 256; n++) {
+        c = (DWORD)n;
+        for (k = 0; k < 8; k++) {
+            c = c & 1 ? 0xEDB88320ul ^ (c >> 1) : c >> 1;
+        }
+        crc_table[n] = c;
     }
-    return status.clients;
+}
+
+/* SHA-256 as in FIPS 180-4, for comparing with the agent's and Get-FileHash. */
+#define ROTATE(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
+
+static const DWORD sha_k[64] = {
+    0x428a2f98ul, 0x71374491ul, 0xb5c0fbcful, 0xe9b5dba5ul, 0x3956c25bul, 0x59f111f1ul,
+    0x923f82a4ul, 0xab1c5ed5ul, 0xd807aa98ul, 0x12835b01ul, 0x243185beul, 0x550c7dc3ul,
+    0x72be5d74ul, 0x80deb1feul, 0x9bdc06a7ul, 0xc19bf174ul, 0xe49b69c1ul, 0xefbe4786ul,
+    0x0fc19dc6ul, 0x240ca1ccul, 0x2de92c6ful, 0x4a7484aaul, 0x5cb0a9dcul, 0x76f988daul,
+    0x983e5152ul, 0xa831c66dul, 0xb00327c8ul, 0xbf597fc7ul, 0xc6e00bf3ul, 0xd5a79147ul,
+    0x06ca6351ul, 0x14292967ul, 0x27b70a85ul, 0x2e1b2138ul, 0x4d2c6dfcul, 0x53380d13ul,
+    0x650a7354ul, 0x766a0abbul, 0x81c2c92eul, 0x92722c85ul, 0xa2bfe8a1ul, 0xa81a664bul,
+    0xc24b8b70ul, 0xc76c51a3ul, 0xd192e819ul, 0xd6990624ul, 0xf40e3585ul, 0x106aa070ul,
+    0x19a4c116ul, 0x1e376c08ul, 0x2748774cul, 0x34b0bcb5ul, 0x391c0cb3ul, 0x4ed8aa4aul,
+    0x5b9cca4ful, 0x682e6ff3ul, 0x748f82eeul, 0x78a5636ful, 0x84c87814ul, 0x8cc70208ul,
+    0x90befffaul, 0xa4506cebul, 0xbef9a3f7ul, 0xc67178f2ul
+};
+
+static void sha_block(DWORD *h, const unsigned char *p)
+{
+    DWORD w[64];
+    DWORD a, b, c, d, e, f, g, k, t1, t2;
+    int i;
+
+    for (i = 0; i < 16; i++) {
+        w[i] = ((DWORD)p[i * 4] << 24) | ((DWORD)p[i * 4 + 1] << 16) |
+               ((DWORD)p[i * 4 + 2] << 8) | p[i * 4 + 3];
+    }
+    for (i = 16; i < 64; i++) {
+        t1 = ROTATE(w[i - 2], 17) ^ ROTATE(w[i - 2], 19) ^ (w[i - 2] >> 10);
+        t2 = ROTATE(w[i - 15], 7) ^ ROTATE(w[i - 15], 18) ^ (w[i - 15] >> 3);
+        w[i] = t1 + w[i - 7] + t2 + w[i - 16];
+    }
+    a = h[0]; b = h[1]; c = h[2]; d = h[3]; e = h[4]; f = h[5]; g = h[6]; k = h[7];
+    for (i = 0; i < 64; i++) {
+        t1 = k + (ROTATE(e, 6) ^ ROTATE(e, 11) ^ ROTATE(e, 25)) + ((e & f) ^ (~e & g)) +
+             sha_k[i] + w[i];
+        t2 = (ROTATE(a, 2) ^ ROTATE(a, 13) ^ ROTATE(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
+        k = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += k;
+}
+
+/* Finds "VelocityCore " and takes the printable text after it. */
+static void find_build(const unsigned char *bytes, DWORD size, char *build)
+{
+    static const char mark[] = "VelocityCore ";
+    DWORD i;
+    DWORD n;
+
+    build[0] = 0;
+    for (i = 0; i + sizeof mark - 1 < size; i++) {
+        if (memcmp(bytes + i, mark, sizeof mark - 1) == 0 && bytes[i + 13] >= '0' &&
+            bytes[i + 13] <= '9') {
+            for (n = 0; n < 63 && i + n < size && bytes[i + n] >= ' ' && bytes[i + n] < 127 &&
+                        bytes[i + n] != '\''; n++) {
+                build[n] = (char)bytes[i + n];
+            }
+            build[n] = 0;
+            return;
+        }
+    }
+}
+
+static void identify(const char *path, struct identity *out)
+{
+    static const DWORD sha_start[8] = { 0x6a09e667ul, 0xbb67ae85ul, 0x3c6ef372ul, 0xa54ff53aul,
+                                        0x510e527ful, 0x9b05688cul, 0x1f83d9abul, 0x5be0cd19ul };
+    HANDLE file;
+    unsigned char *bytes;
+    unsigned char last[128];
+    DWORD h[8];
+    DWORD got = 0;
+    DWORD i;
+    DWORD tail;
+    DWORD crc = 0xFFFFFFFFul;
+
+    memset(out, 0, sizeof *out);
+    file = CreateFile(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    out->size = GetFileSize(file, NULL);
+    bytes = out->size < 0x1000000ul ? (unsigned char *)malloc(out->size + 1) : NULL;
+    if (!bytes || !ReadFile(file, bytes, out->size, &got, NULL) || got != out->size) {
+        free(bytes);
+        CloseHandle(file);
+        return;
+    }
+    CloseHandle(file);
+    out->found = TRUE;
+    crc_begin();
+    for (i = 0; i < out->size; i++) {
+        crc = crc_table[(crc ^ bytes[i]) & 255] ^ (crc >> 8);
+    }
+    out->crc = ~crc;
+    memcpy(h, sha_start, sizeof h);
+    for (i = 0; i + 64 <= out->size; i += 64) {
+        sha_block(h, bytes + i);
+    }
+    tail = out->size - i;
+    memset(last, 0, sizeof last);
+    memcpy(last, bytes + i, tail);
+    last[tail] = 0x80;
+    tail = tail < 56 ? 64 : 128;
+    last[tail - 4] = (unsigned char)(out->size >> 21);
+    last[tail - 3] = (unsigned char)(out->size >> 13);
+    last[tail - 2] = (unsigned char)(out->size >> 5);
+    last[tail - 1] = (unsigned char)(out->size << 3);
+    last[tail - 5] = (unsigned char)(out->size >> 29);
+    sha_block(h, last);
+    if (tail == 128) {
+        sha_block(h, last + 64);
+    }
+    for (i = 0; i < 8; i++) {
+        sprintf(out->sha + i * 8, "%08lX", h[i]);
+    }
+    find_build(bytes, out->size, out->build);
+    free(bytes);
 }
 
 static void driver_path(char *path)
@@ -287,18 +438,86 @@ static void driver_path(char *path)
     strcat(path, "\\VELCORE.VXD");
 }
 
-static reenumerate_fn may_remove; /* the same arguments */
-static reenumerate_fn remove_node;
-
 static BOOL load_config_manager(locate_fn *locate, reenumerate_fn *reenumerate)
 {
     HMODULE library = LoadLibrary("CFGMGR32.DLL");
 
     *locate = (locate_fn)GetProcAddress(library, "CM_Locate_DevNodeA");
     *reenumerate = (reenumerate_fn)GetProcAddress(library, "CM_Reenumerate_DevNode");
-    may_remove = (reenumerate_fn)GetProcAddress(library, "CM_Query_Remove_SubTree");
-    remove_node = (reenumerate_fn)GetProcAddress(library, "CM_Remove_SubTree");
     return *locate && *reenumerate;
+}
+
+/* ---- what is installed, and what runs ---- */
+
+static BOOL get_text(HKEY root, const char *path, const char *name, char *out);
+
+/* What VCSETUP put in place, kept beside the settings, so that a file changed
+ * by hand afterwards shows. */
+static void remember_file(const char *path)
+{
+    struct identity file;
+    HKEY key;
+    DWORD made;
+    char text[32];
+
+    identify(path, &file);
+    if (!file.found || RegCreateKeyEx(HKEY_LOCAL_MACHINE, SETTINGS_KEY, 0, NULL, 0,
+                                      KEY_ALL_ACCESS, NULL, &key, &made) != 0) {
+        return;
+    }
+    set_text(key, "DriverBuild", file.build);
+    set_text(key, "DriverSHA256", file.sha);
+    sprintf(text, "%lu", file.size);
+    set_text(key, "DriverBytes", text);
+    RegCloseKey(key);
+}
+
+/*
+ * Says which driver Windows runs and which is on disk. Code in memory cannot be
+ * hashed against the file, so the loaded driver is named by its build text,
+ * which no two builds share. Sets must_restart when they differ.
+ */
+static void show_state(int devices)
+{
+    struct loaded now;
+    struct identity disk;
+    char path[MAX_PATH + 16];
+    char put[MAX_PATH];
+    char put_sha[MAX_PATH];
+
+    read_loaded(&now);
+    driver_path(path);
+    identify(path, &disk);
+    if (!now.open) {
+        say("Loaded driver: none\n");
+    } else if (!now.build[0]) {
+        say("Loaded driver: %lu.%lu.%lu, a build from before 19 Dec 2026 that does not "
+            "say which it is\n", now.version >> 16, (now.version >> 8) & 255, now.version & 255);
+    } else {
+        say("Loaded driver: %s\n", now.build);
+    }
+    if (!disk.found) {
+        say("Driver file: none (%s)\n", path);
+    } else {
+        say("Driver file: %s\n  %lu bytes, CRC32 %08lX\n  SHA-256 %s\n  %s\n", path, disk.size,
+            disk.crc, disk.sha, disk.build[0] ? disk.build : "no build text in it");
+    }
+    if (get_text(HKEY_LOCAL_MACHINE, SETTINGS_KEY, "DriverBuild", put) &&
+        get_text(HKEY_LOCAL_MACHINE, SETTINGS_KEY, "DriverSHA256", put_sha)) {
+        say("Put there by VCSETUP: %s, SHA-256 %s\n", put, put_sha);
+        if (disk.found && strcmp(put_sha, disk.sha) != 0) {
+            say("The file has been changed since VCSETUP put it there\n");
+        }
+    }
+    if (now.open && disk.found && now.build[0] && strcmp(now.build, disk.build) == 0) {
+        say("The loaded driver is the build on disk\n");
+    } else if (now.open) {
+        say("The loaded driver is NOT the build on disk. Windows loads the file at its "
+            "next start\n");
+        must_restart = 1;
+    } else if (devices > 0 && disk.found) {
+        say("Windows has not loaded the driver\n");
+    }
 }
 
 /* ---- files ---- */
@@ -436,70 +655,53 @@ static BOOL change_delete_order(const char *path, BOOL add)
 
 /* Windows starts it in its own time. Without this wait, a program run straight
  * after a silent setup would not find it. */
-static BOOL wait_until_running(DWORD version)
+static BOOL wait_until_running(const char *build)
 {
+    struct loaded now;
     int i;
 
-    for (i = 0; i < 50 && running_version() != version; i++) {
+    for (i = 0; i < 50; i++) {
+        read_loaded(&now);
+        if (build[0] && strcmp(now.build, build) == 0) {
+            return TRUE;
+        }
         Sleep(100);
     }
-    return running_version() == version;
+    return FALSE;
 }
 
 /*
- * Takes the device out of use, changes the file and puts it back. If a program
- * uses the driver, only the file is changed, and Windows has to restart.
+ * Puts the new file in place. A driver Windows has loaded is left running: the
+ * new file loads at the next start, and setup says so. Until 19 Dec 2026 setup
+ * stopped the loaded driver and started the new file, and checked only the
+ * version number, which two builds of 0.1.0 share
+ * (docs/issues/2026-12-19-3dmark03-timer-hardware-not-found.md).
  */
-static BOOL update_driver(const char *from, DWORD version)
+static BOOL update_driver(const char *from)
 {
-    HDEVINFO list = get_class(&system_class, NULL, NULL, 0);
-    SP_DEVINFO_DATA device;
-    DWORD index = 0;
-    DWORD root = 0;
+    struct loaded now;
+    struct identity file;
     locate_fn locate;
     reenumerate_fn reenumerate;
     char to[MAX_PATH + 16];
-    BOOL placed;
-    BOOL stopped = FALSE;
-    DWORD before = running_version();
+    DWORD root = 0;
 
-    if (!step("Find Configuration Manager",
-              load_config_manager(&locate, &reenumerate))) {
-        return FALSE;
-    }
+    read_loaded(&now);
     driver_path(to);
-    if (!step("Copy the driver", bring_file(from, to))) {
-        return FALSE; /* nothing has been touched */
+    if (!step("Copy the driver", bring_file(from, to)) ||
+        !step("Put it in place", place_file(to))) {
+        return FALSE; /* bring_file and place_file leave the old file on failure */
     }
-    if (!may_remove || !remove_node) {
-        say("Windows cannot stop the driver here\n");
+    remember_file(to);
+    if (now.open) {
+        say("The loaded driver is not changed while Windows runs it\n");
+        must_restart = 1;
+        return TRUE;
     }
-    if (users()) {
-        say("A program is using the driver, so it is not stopped\n");
-        may_remove = NULL;
-    }
-    while (may_remove && remove_node && list != INVALID_HANDLE_VALUE &&
-           next_device(list, &index, &device)) {
-        DWORD answer = may_remove(device.DevInst, 0);
-
-        if (answer == 0) {
-            answer = remove_node(device.DevInst, 0);
-        }
-        say("Stop the old driver: %s (%lu)\n", answer ? "refused" : "ok", answer);
-        stopped = stopped || answer == 0;
-    }
-    if (list != INVALID_HANDLE_VALUE) {
-        destroy_list(list);
-    }
-    placed = step("Put it in place", place_file(to));
-    /* Also after a failure, or the driver would stay stopped. */
-    step("Start it", locate(&root, NULL, 0) == 0 && reenumerate(root, 0) == 0);
-    if (!placed) {
-        return FALSE;
-    }
-    /* With the same number, the number does not tell which one runs. */
-    if (!wait_until_running(version) || (before == version && !stopped)) {
-        say("The old version runs until Windows restarts\n");
+    identify(to, &file);
+    if (!step("Find Configuration Manager", load_config_manager(&locate, &reenumerate)) ||
+        !step("Start it", locate(&root, NULL, 0) == 0 && reenumerate(root, 0) == 0) ||
+        !step("It runs", wait_until_running(file.build))) {
         must_restart = 1;
     }
     return TRUE;
@@ -521,6 +723,7 @@ static BOOL add_driver(const char *from)
     char driver[MAX_PATH];
     char device[MAX_PATH];
     const char *driver_name;
+    struct identity file;
     DWORD root = 0;
     HKEY key;
     BOOL worked;
@@ -561,9 +764,11 @@ static BOOL add_driver(const char *from)
         return FALSE;
     }
     say("Device %s, driver key %s\n", device, driver_name);
+    remember_file(to);
+    identify(to, &file);
     if (!step("Start it", locate(&root, NULL, 0) == 0 && reenumerate(root, 0) == 0)) {
         must_restart = 1; /* the entries are complete, so the next start loads it */
-    } else if (!step("It runs", wait_until_running(file_version(from)))) {
+    } else if (!step("It runs", wait_until_running(file.build))) {
         must_restart = 1;
     }
     return TRUE;
@@ -594,19 +799,13 @@ static BOOL install_driver(const char *folder)
         return TRUE;
     }
     if (theirs == ours && same_file(from, to)) {
-        DWORD running = running_version();
-
-        say("The driver is up to date\n");
-        if (running && running != ours) { /* after an update that could not stop it */
-            say("The old version runs until Windows restarts\n");
-            must_restart = 1;
-        }
-        return TRUE;
+        say("The driver file is up to date\n");
+        return TRUE; /* show_state says whether the loaded one is this */
     }
     if (theirs == ours) {
         say("It is another build of the same version\n");
     }
-    return update_driver(from, ours);
+    return update_driver(from);
 }
 
 /* ---- the panel and tools ---- */
@@ -617,7 +816,6 @@ static const char *const tools[] = {
 };
 #define TOOLS ((int)(sizeof tools / sizeof tools[0]))
 #define UNINSTALL_KEY "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\VelocityCore"
-#define SETTINGS_KEY "Software\\VelocityCore"
 #define RUN_KEY "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 
 static BOOL get_text(HKEY root, const char *path, const char *name, char *out)
@@ -940,8 +1138,10 @@ int main(int argc, char **argv)
         }
         if (stricmp(action, "/install") == 0) {
             worked = install_driver(folder) && install_tools(folder);
+            show_state(1);
         } else if (stricmp(action, "/driver") == 0) {
             worked = install_driver(folder);
+            show_state(1);
         } else if (stricmp(action, "/remove") == 0) {
             /* The tools last: they have the way to try again. */
             worked = remove_driver();
@@ -949,7 +1149,10 @@ int main(int argc, char **argv)
                 remove_tools();
             }
         } else if (stricmp(action, "/list") == 0) {
-            worked = list_devices() >= 0;
+            int devices = list_devices();
+
+            worked = devices >= 0;
+            show_state(devices);
         } else {
             say("Use /install, /driver, /remove or /list\n");
         }
