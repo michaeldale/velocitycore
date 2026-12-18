@@ -7,6 +7,9 @@ Status: open, last updated 2026-12-18
 On Windows 98 SE, 2026-12-17. Two real machines so far, the i5-4570 and the Atom netbook. The rest is
 from VMs.
 
+- **On the i5-4570**, a core thread fed every 47 us stays awake and starts 2,000 cycles sooner (5% of the
+  hand-over) without slowing core 0, and workers write write-combined memory as such. Full test passed (5,976
+  checks). [Record](decisions/2026-12-18-glidulator-performance-review.md)
 - **On the Atom N280 netbook**, `vcWaitFor` lets the hyperthread do the same work in 5.6% less time than
   beside a `vcRelax` loop, a worker writes write-combined memory as such after `vcMemoryTypesChanged`, and `vcThreadSignal` does not
   call the driver while the workers use MWAIT. `vcOpenEx` opens without the module. Full test passed (5,359 checks).
@@ -61,8 +64,8 @@ From reading their source and documents on 2026-12-17:
 |---|---|
 | Do cores come back after a real sleep? Tried only in VMware. | Hardware gate, with somebody at the PC |
 | Is anything missing in the interface for Velocity9x? Its trial asked for five things, see the plan, and five more on 18 Dec: [record](decisions/2026-12-18-velocity9x-trial-findings.md). `vcOpenEx` lets a program register only parts of its module. Then freeze version 1. | Velocity9x trial |
-| Does a worker write a real aperture write-combined? Tested with a stand-in on the netbook. | Velocity9x on the i5-4570 |
-| Does the 200 us look of a core thread pay on real cores, and does it slow core 0 (turbo)? Done on the netbook; [review of Glidulator](decisions/2026-12-18-glidulator-performance-review.md) has three more findings. | i5-4570 |
+| Does a worker write a real aperture write-combined? Tested with a stand-in on the netbook and the i5-4570. | Velocity9x on the i5-4570 |
+| Does looking slow core 0 through turbo? Not seen on the i5-4570, whose turbo under Windows 98 is not known. [Review of Glidulator](decisions/2026-12-18-glidulator-performance-review.md) has three more findings. | A machine with turbo known on |
 | Does `vcWaitFor` help Velocity9x's own build, which a spin slowed by 28%? | Velocity9x trial |
 | Does the Velocity9x trial pass with the [deadlock](issues/2026-12-17-first-use-deadlock.md) fixed? | Velocity9x trial |
 | Does it all hold with KernelEx installed? | Before testers use it |

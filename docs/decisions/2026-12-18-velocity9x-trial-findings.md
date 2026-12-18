@@ -98,7 +98,11 @@ What a display driver must do, in `velcore.h` and the README:
 - call `vcMemoryTypesChanged` after writing the PAT or the MTRRs, at start and after a mode change that writes them;
 - unregister and register again when the mapping is replaced.
 
-Not tested: a real aperture (GMADR) and an MTRR set to WC; the i5-4570, whose BIOS covers the aperture with an
+Later the same day on the i5-4570: the worker took 1,864,948 cycles uncached before `vcMemoryTypesChanged` and 10,850
+after, the same as core 0 (WB 6,851; full `VCTEST` passed, 5,976 checks). Its PAT high dword was 00070101: entry 5 is
+WC there already, as Velocity9x's record of 28 Oct says.
+
+Not tested: a real aperture (GMADR) and an MTRR set to WC; on the i5-4570, whose BIOS covers the aperture with an
 uncached MTRR. On both, PAT WC over MTRR UC is WC (SDM vol. 3, table 11-7), and the worker reads the same MTRRs.
 
 ## 4. vcOpen registers the whole calling module

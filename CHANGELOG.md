@@ -55,7 +55,7 @@ it was not tested.
   the normal processor. Elsewhere it loops as before. Asked for by the Velocity9x trial.
   [Record](docs/decisions/2026-12-18-velocity9x-trial-findings.md)
 - `VCTEST` checks that a worker writes write-combined memory as such after
-  `vcMemoryTypesChanged`, and uncached before it. Passed on the netbook. The README has a
+  `vcMemoryTypesChanged`, and uncached before it. Passed on the netbook and the i5-4570. The README has a
   section for display drivers.
 - `vcOpenEx` with `VC_OPEN_NO_MODULE` opens without registering the whole calling module, for
   a large DLL that needs a small part of itself on the workers; the program registers that
@@ -63,7 +63,8 @@ it was not tested.
 - Core threads look for work for a time, not a number of tries, and `vcThreadSpin` sets how long:
   by default 200 us on real cores, so work that comes often no longer wakes a sleeping core each
   time, and 5 us on hyperthreads, where looking slows the other thread. An idle worker looks
-  for 50 us. Tested on the netbook; not yet on a machine with real spare cores.
+  for 50 us. On the i5-4570 work that comes every 47 us now starts 2,000 cycles sooner, about 5%
+  of each hand-over, and core 0 was not slowed. Also tested on the netbook.
   [Record](docs/decisions/2026-12-18-glidulator-performance-review.md)
 - `VCBENCH.EXE` times the hand-over to a core thread, waiting in a loop or with `vcWaitFor`.
 - `VCSURVEY.EXE` reports the processors, APIC, memory types, and SSE and AVX support

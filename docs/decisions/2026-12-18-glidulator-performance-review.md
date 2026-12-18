@@ -1,6 +1,6 @@
 # What Glidulator does for speed that VelocityCore does not
 
-Status: in progress. Finding 1 done; 2 to 4 open; 5 and 6 are for programs.
+Status: in progress. Finding 1 done and measured on the netbook and the i5-4570; 2 to 4 open; 5 and 6 are for programs.
 Date: 2026-12-18
 
 ## Context
@@ -77,9 +77,32 @@ there should leave it, or set 0 if its pieces come far apart.
 Gates: the full `VCTEST` on the netbook (5,963 checks). QEMU `-Cores` and `-Jobs` passed in seven layouts (5,961 to
 5,974 checks, 1,017 without workers); `4cores-acpi` did not boot, as before these changes.
 
-**Not measured: real cores.** The 200 us default and the 50 us idle look are for them, and are untested on the
-i5-4570. A core that looks stays awake, which may take turbo headroom from core 0 even though it shares nothing else.
-`VCBENCH /gap 150000 /spin 200` against `/spin 0` there shows it in the caller's steps.
+**Real cores, measured the same day on the i5-4570** (three workers, 3,191 cycles a microsecond), when it was free.
+`VCBENCH`, 1,000 pieces each, two runs, `vcRelax` rows (`vcWaitFor` spins on this machine and gives the same):
+
+| Caller's gap | Window | Signal to start | Work on the worker | Whole trip | Caller's steps a gap |
+|---|---|---|---|---|---|
+| 16,000 cycles (5 us) | default (200 us) | 323 | 35,865 | 36,521 to 36,606 | 705 |
+| 16,000 cycles | 0 | 2,309 to 2,310 | 36,045 | 38,632 to 39,517 | 704 to 705 |
+| 150,000 cycles (47 us) | default | 356 to 357 | 35,868 to 35,869 | 36,729 (one run 70,326, see below) | 6,592 to 6,595 |
+| 150,000 cycles | 0 | 2,269 to 2,270 | 36,046 | 38,981 to 40,017 | 6,609 to 6,619 |
+| 1,000,000 cycles (313 us) | default | 2,253 to 2,256 | 35,922 to 35,924 | 39,241 to 39,277 | 43,587 to 43,725 |
+| 1,000,000 cycles | 0 | 2,255 | 36,043 to 36,044 | 38,877 to 39,627 | 43,628 to 43,822 |
+
+- Work that comes within 200 us now finds the worker awake: it starts about 2,000 cycles sooner and the trip is
+  about 5% shorter. Work that comes later finds it asleep, as before.
+- Core 0 did as much of its own work with the other cores looking as with them asleep, so no slowdown from
+  looking was measured. Whether this machine runs with turbo under Windows 98 is not known, so that part of the
+  question is not closed.
+- After a wake the work takes about 180 cycles longer (36,045 against 35,865): the TLB and caches filling again,
+  finding 2. Small here.
+- One run of 1,000 pieces averaged 70,326 for the trip with the same start and work times as the others, so
+  something on core 0 held up the caller once or a few times (an interrupt or Windows). Its `vcWaitFor` twin was
+  normal.
+
+The same build passed the full `VCTEST` there (5,976 checks, three workers), including the write-combining check:
+a worker's 64 KB write took 1,864,948 cycles before `vcMemoryTypesChanged` and 10,850 after, the same as core 0's
+10,850.
 
 ### 2. Two TLB flushes on each sleep and wake of a core thread
 

@@ -518,8 +518,9 @@ static void test_threads(int local)
         CHECK(!vcWaitFor(vc, &r->ended, 1, 100));
         began = GetTickCount() - began;
         CHECK(began >= 50 && began < 1000);
-        printf("  vcWaitFor: 1000 pieces, and gave up after %lu ms of 100 (%s)\n", began,
-               vcHas(vc, VC_FEATURE_WAIT_FOR) ? "MWAIT" : "spin");
+        printf("  vcWaitFor: 1000 pieces, and gave up after %lu ms of 100 (driver %s MWAIT;"
+               " used only where a worker is core 0's hyperthread)\n", began,
+               vcHas(vc, VC_FEATURE_WAIT_FOR) ? "offers" : "does not offer");
     }
     if (!local) {
         /* vcThreadSpin: looking for a second must still let memory be taken
