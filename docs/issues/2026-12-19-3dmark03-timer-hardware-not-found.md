@@ -1,9 +1,9 @@
 # 3DMark03 stops at "Timer hardware not found" when Windows has no 1 ms timer periods left
 
-Status: open. The message is reproduced with and without VelocityCore by using up the periods. The
-i5-4570's retest showed a different fault: on some boots after the agent's reset, with VelocityCore
-installed, Windows' multimedia timer does not answer at all. Its cause is not known (see "Retest on the
-4570").
+Status: done. Not caused by VelocityCore. The message comes when Windows' 1 ms timer periods are used
+up, reproduced with and without VelocityCore; and on the i5-4570, after about one agent reset in ten,
+when Windows' multimedia timer does not answer, reproduced with VELCORE.VXD not loaded (see "Third round
+on the 4570"). Why the 4570 boots that way is not known and is not this project's to find.
 Filed: 2026-12-19. Found in: 0.1.0, i5-4570 (W9QI5A83), by the Velocity9x trial. Reported against
 `VELCORE.VXD`.
 
@@ -260,3 +260,42 @@ On the 4570 (needs Michael's go-ahead):
    loaded driver from the devnode.
 
 The HAL test proposed before is not needed: the HAL never opens VELCORE on the 4570.
+
+## Third round on the 4570
+
+By the trial session, with Michael's go-ahead: agent resets (CF9h), the new `VCPERIOD` (444aded) the
+only program run first on each boot. Driver 8e9ca8d7 (SHA-256 FADC7CB8...7771), installed from the removed
+state, loaded and on disk the same. Its record: Velocity9x branch `velocitycore-trial`, 0b0380f1,
+`docs/decisions/2026-12-19-4570-timer-breaks-after-reset-with-velocitycore.md`, logs and devnode dumps in
+`docs/probe/velocitycore-4570-2026-12-19-timer/`.
+
+| VelocityCore | Boots | VCPERIOD verdict |
+|---|---|---|
+| loaded, nothing of ours run | 542 to 546 | timer works |
+| loaded, after boot 538's whole session repeated on 546 | 547 | timer works |
+| loaded, Michael's power cycle | 547b | timer works |
+| loaded, first reset after it | 548 | timer works |
+| loaded | 549 to 551 | timer works |
+| loaded | 552 | timer not answering |
+| devnode disabled (`HKLM\Config\0001\Enum\ROOT\SYSTEM\0000` `CSConfigFlags` 1) | 553 to 559 | timer works |
+| devnode disabled, driver not loaded (problem 22, no `DN_STARTED`; `/list`: "Windows has not loaded the driver") | 560 | timer not answering |
+| enabled and loaded, reset from 560 | 561 | timer works |
+
+Broken line on 552 and 560: "0 of 1000 granted, refusal 4199992; timeGetDevCaps 0, periods 8 to 4200245
+ms; timeGetTime moved 200 ms in 200 (214 on 560)". The multimedia clock moves; `timeBeginPeriod` and the
+period range do not answer.
+
+Every devnode under `HKEY_DYN_DATA\Config Manager\Enum` (hardware key, status, problem) was the same on
+good boot 541 and broken boots 552 and 560, apart from VELCORE's own; the system timer `*PNP0100` was
+started with no problem on all three. SYSTEM.INI was the same byte for byte; `[drivers]` has no `timer=`
+line on any boot. Whether `MMSYSTEM.DLL` and `TIMER.DRV` were loaded was not checked: the agent cannot
+list 16-bit modules.
+
+So about one agent reset in ten on the 4570 brings up a boot whose multimedia timer does not answer,
+with VELCORE.VXD loaded or not. Another reset or a power cycle clears it. That fits boot 425 on 8 Dec,
+before VelocityCore existed. Every broken boot followed an agent reset, so the reset is the likely
+trigger; not proven. The earlier pattern (530 to 532 broken while installed) was a run of bad boots.
+The trial withdrew its first-round claim that the failures follow VelocityCore.
+
+What stays from this record: `VCSETUP /list` and no live swap, the build text in every driver, and
+`VCPERIOD` with its verdict.

@@ -79,9 +79,9 @@ it was not tested.
   255 and does not take back those of a program that exits or is killed without ending them;
   then 3DMark03 stops at "Timer hardware not found"; this was reproduced on the netbook with and
   without VelocityCore. Its line ends in a verdict ("timer works", "used up: none left" or
-  "timer not answering") and says whether the multimedia clock moves. On the i5-4570 the timer
-  was not answering at all from boot on some boots after the agent's reset, a different
-  fault that is still open.
+  "timer not answering") and says whether the multimedia clock moves. On the i5-4570 about one
+  agent reset in ten brings up a boot whose timer does not answer, also with VelocityCore not
+  loaded; VelocityCore does not cause either.
   [Issue](docs/issues/2026-12-19-3dmark03-timer-hardware-not-found.md)
 - `VCSURVEY.EXE` reports the processors, APIC, memory types, and SSE and AVX support
   of a machine. It changes nothing. Tested on Windows 98 SE in QEMU and VMware.
