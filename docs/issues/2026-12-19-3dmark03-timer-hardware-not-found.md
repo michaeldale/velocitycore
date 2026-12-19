@@ -1,7 +1,9 @@
 # 3DMark03 stops at "Timer hardware not found" when Windows has no 1 ms timer periods left
 
-Status: open. The message is reproduced with and without VelocityCore; what used up the periods on the
-i5-4570 is not known.
+Status: open. The message is reproduced with and without VelocityCore by using up the periods. The
+i5-4570's retest showed a different fault: on some boots after the agent's reset, with VelocityCore
+installed, Windows' multimedia timer does not answer at all. Its cause is not known (see "Retest on the
+4570").
 Filed: 2026-12-19. Found in: 0.1.0, i5-4570 (W9QI5A83), by the Velocity9x trial. Reported against
 `VELCORE.VXD`.
 
@@ -160,3 +162,90 @@ build installed from nothing and passed VCTEST, 5,963 checks with one worker.
 On the 4570, when 3DMark03 shows the message, run `VCPERIOD.EXE` from the package before restarting:
 "0 of 1000 granted" confirms this cause. Then run it between the steps of a session to find what takes the
 periods. Run `VCSETUP /list` to name the driver loaded and on disk.
+
+(Corrected by the retest below: "0 of 1000 granted" alone does not confirm it. Used-up periods give
+refusal 97 and periods 1 to 65535 ms; the 4570 gave other values. `VCPERIOD` now prints a verdict.)
+
+## Retest on the 4570, 19 Dec 2026
+
+By the Velocity9x trial session, from a clean package of 8e9ca8d (build text "VelocityCore 0.1.0
+8e9ca8d7", `VELCORE.VXD` 31,555 bytes, SHA-256 FADC7CB8...7771; `VCSETUP /list` "The loaded driver is
+the build on disk" on every boot it was installed). `VCPERIOD /log` ran after boot and between every
+step; every program was started with `exec -Detach` or `-WaitForExit` and closed with WCLOSE, never
+killed. Its record: Velocity9x branch `velocitycore-trial`, 48a7e18e,
+`docs/decisions/2026-12-19-4570-timer-breaks-after-reset-with-velocitycore.md`, logs in
+`docs/probe/velocitycore-4570-2026-12-19-timer/`.
+
+| Boot | Came from | VelocityCore | VCPERIOD |
+|---|---|---|---|
+| 535 | agent reset | b8c79c3, on | 255 granted, refusal 97, periods 1 to 65535 |
+| 537 | agent reset after `/install` of 8e9ca8d over the loaded b8c79c3 | on | broken from the first reading; the 4570 stopped answering when 3DMark 2000 started |
+| 538 | power cycle | on | 255 at every step; 3DMark 2000 4246, 3DMark03 777 |
+| 539 | agent reset after 538's session (which ran `/list` and the Velocity9x HAL with VelocityCore=1) | `Off=1` | broken from the first reading; 3DMark03 alone showed "Timer hardware not found." |
+| 540 | agent reset after `VCSETUP /remove` | removed | 255 at every step; 3DMark 2000 4231, 3DMark03 778 |
+| 541 | agent reset after 540's session | removed | 255 |
+
+"Broken" was the same line every time: "0 of 1000 granted, refusal 4199896; periods 8 to 4200149 ms".
+4199896 is 4015D8h and 4200149 is 4016D5h, addresses inside VCPERIOD's own image: `timeBeginPeriod`
+returned what was left in EAX and `timeGetDevCaps` wrote junk into the zeroed structure. So WINMM's
+timer was not answering at all. This is not the used-up state, and periods were never used up on these
+boots.
+
+With the 18 Dec boots, where only 3DMark03's result is known, the trial reads the pattern as:
+
+- Agent reset, VelocityCore installed: 530, 531, 532, 537, 539 broken; 534, 535 good.
+- Agent reset, VelocityCore removed: 533, 540, 541 good.
+- Power cycle, installed: 538 good.
+- `Off=1` did not prevent it (532, 539). Further resets did not clear it (530 to 532); `/remove` and a
+  reset did (533), and so did a power cycle (538).
+
+Not separated by the retest: whether a loaded driver at boot is enough, or whether something run before
+the reset matters (the cores, the Velocity9x HAL as a VelocityCore client, an install over a loaded
+driver).
+
+The agent's `reset` is a CF9h full reset (`OUT CF9h, 0Ah` then `0Eh`), which the chipset treats as a
+power cycle (v9x-remote-agent `docs/decisions/2026-10-12-reset-without-real-mode.md`).
+
+### Not reproduced on the netbook
+
+Atom netbook (W9QI2BE2), the dirty build of d7a05c8 installed on boot 480 (the same driver code as
+8e9ca8d), one worker on core 0's hyperthread. The driver leaves the cores running when a program closes,
+so at each reset a worker was up and idle.
+
+| Boot | Before it | VCPERIOD after boot |
+|---|---|---|
+| 480 | (12 h up, VCTESTW and VCBENCH earlier) | 255, refusal 97 |
+| 480 | VCBENCH `/fresh`: cores stopped, started, left running | |
+| 481 | agent reset | 255, refusal 97 |
+| 481 | VCBENCH: cores started and left running; `VCPERIOD /count 300 /leak` | 0, refusal 97: "used up: none left" |
+| 482 | agent reset | 255, refusal 97, multimedia clock moving: "timer works" |
+
+The Velocity9x HAL, its display driver and the 4570's other programs were not run on the netbook.
+
+### What VELCORE.VXD does at load, again
+
+`VELCORE_Dynamic_Init` creates a mutex. `VELCORE_New_Devnode` registers with CONFIGMG. `CONFIG_START`
+sets two flags. Nothing at load reads a setting, touches a port or MSR, or calls another VxD. `Off` is
+read only when a client or the panel's status call first uses the driver (`velcore_cores_read_settings`).
+No way was found for the driver alone to stop WINMM's timer from answering on the next boot. Not ruled
+out: another component that behaves differently when VELCORE.VXD is present, such as the Velocity9x HAL
+(whether it opens VELCORE at boot was not checked here).
+
+### Exit codes
+
+The retest read exit code 0 for `VCSETUP /install` over a loaded driver (its log said the loaded driver
+was not the build on disk, which returns 3) and for every `VCPERIOD` run (which returns 1 when refused).
+Through the agent's plain `exec` on the netbook `VCPERIOD` returned 1. So the code is lost on the way
+through `-WaitForExit`, not in the programs; not checked further. `VCPERIOD`'s header now says to read the
+line.
+
+### Next step
+
+On the 4570, separate the two things the retest could not:
+
+1. VelocityCore installed, Velocity9x HAL with VelocityCore=0, no VelocityCore program run: agent reset
+   twice, `VCPERIOD` after each boot.
+2. The same with the HAL at VelocityCore=1.
+3. With the HAL at 0, run VCBENCH (cores started and left running), then reset.
+
+Each boot's first `VCPERIOD` line answers it: "timer not answering" or not.
