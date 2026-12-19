@@ -231,6 +231,14 @@ No way was found for the driver alone to stop WINMM's timer from answering on th
 out: another component that behaves differently when VELCORE.VXD is present, such as the Velocity9x HAL
 (whether it opens VELCORE at boot was not checked here).
 
+The trial session then checked its branch: on the 4570 the Velocity9x HAL never opens VELCORE. Its
+`vcOpen` calls are in the Intel Gen3 build worker, the soft engine and an export only `V9XVCP.EXE` uses,
+none of which ran there; the HAL loads only when a DirectDraw or Direct3D program starts. SYSTEM.INI had
+VelocityCore=1 on good and broken boots alike. So the 4570's only VELCORE clients were this project's
+tools. Before broken boot 539, boot 538 ran only `VCSETUP /list`, whose one call (`VELCORE_DIOC_STATE`)
+copies a fixed block and runs no core code, no `discover` and no `measure_clock`. 538 (power cycle) and
+539 (agent reset) both loaded the same driver at boot and ran none of its code, yet only 539 broke.
+
 ### Exit codes
 
 The retest read exit code 0 for `VCSETUP /install` over a loaded driver (its log said the loaded driver
@@ -241,11 +249,14 @@ line.
 
 ### Next step
 
-On the 4570, separate the two things the retest could not:
+On the 4570 (needs Michael's go-ahead):
 
-1. VelocityCore installed, Velocity9x HAL with VelocityCore=0, no VelocityCore program run: agent reset
-   twice, `VCPERIOD` after each boot.
-2. The same with the HAL at VelocityCore=1.
-3. With the HAL at 0, run VCBENCH (cores started and left running), then reset.
+1. VelocityCore installed, no VelocityCore program run: agent reset several times, and a power cycle
+   between, `VCPERIOD` after each boot. Does the reset kind alone decide it?
+2. On a broken boot, before anything else: Device Manager's state of "System timer" and the other
+   System devices, the SYSTEM.INI `[drivers]` and `[mci]` lines, and whether `MMSYSTEM.DLL` and
+   `TIMER.DRV` are loaded. These say where WINMM's timer stops.
+3. The same resets with `VELCORE.VXD` installed but its devnode disabled in Device Manager, to tell the
+   loaded driver from the devnode.
 
-Each boot's first `VCPERIOD` line answers it: "timer not answering" or not.
+The HAL test proposed before is not needed: the HAL never opens VELCORE on the 4570.
