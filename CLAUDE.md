@@ -14,7 +14,8 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
   can lock the machine hard.
 - **Ground-up code.** Do not copy code from Glidulator (GPL), smp.vxd (MIT), Linux
   (GPL), APEMU or KernelEx (GPL). Reading them for how the hardware and Windows behave is fine; cite the file and
-  commit. This project is MIT (`LICENSE`), so GPL code can never come in.
+  commit. This project is MIT (`LICENSE`), so GPL code can never come in, not even lines
+  quoted in a script that builds or patches it.
 - **Do not contact** the authors of those projects, or post about this one, unless
   Michael asks.
 
@@ -24,7 +25,7 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
   it before every commit.
 - `./scripts/build.ps1` runs the host tests, then builds the driver and tools. Run it
   after changing code. It needs Open Watcom and the Windows 98 DDK.
-- `./scripts/run-qemu-matrix.ps1` runs the core-start tests and the survey in QEMU.
+- `./scripts/run-qemu-matrix.ps1` runs the survey in QEMU in every processor layout.
   It takes several minutes.
 - `./scripts/run-qemu-matrix.ps1 -Cores` runs our own start, wake and stop tests in
   every processor layout. Run it after changing `src/worker`, `src/vxd/cores.c` or
@@ -90,7 +91,8 @@ Where a fault can be reproduced in a host test, write the failing test first.
 ## Scope and commits
 
 - Change what the task needs and no more.
-- Work on `main`. Push to `origin` (GitLab) only.
+- Work on `main`. Push to `origin` (GitLab). GitHub is the public copy: push there only
+  when Michael asks for that push.
 - Commit subjects are imperative, under about 80 characters, and say what was found
   or changed. The body says why, what was measured and where, and which checks ran.
 

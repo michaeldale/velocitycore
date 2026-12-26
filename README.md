@@ -14,9 +14,19 @@ itself stays on its one core and is not changed.
 
 ## Current version: 0.1.0, in development
 
-There is no driver to download yet. It runs jobs on the other cores in virtual
-machines and on two real computers, an Intel Core i5-4570 and an Atom netbook. The design is in the
-[plan](docs/plans/multi-core-driver.md). See [STATUS.md](docs/STATUS.md) for what
+**This is experimental. It can lock up Windows.** Use it only on a computer whose
+contents you can lose, or make a backup first.
+
+- **Tested on little.** It runs jobs on the other cores under Windows 98 SE in virtual
+  machines (QEMU and VMware) and on two real computers, an Intel Core i5-4570 and an Atom
+  N280 netbook. AMD processors, sleep on a real computer, KernelEx, and other versions of
+  Windows are not tested.
+- **The interface may still change.** Version 1 is not frozen, so a program built now
+  may need changes before the first release.
+- **There is no driver to download yet.** Building it needs Open Watcom and the
+  Windows 98 DDK: `./scripts/build.ps1`.
+
+The design is in the [plan](docs/plans/multi-core-driver.md). See [STATUS.md](docs/STATUS.md) for what
 has been built and tested, and the [changelog](CHANGELOG.md) for changes.
 
 ## What it is meant to do

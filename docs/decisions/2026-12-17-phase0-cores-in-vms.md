@@ -10,6 +10,10 @@ Glidulator's `GLSMP.VXD` (`53210fd`) was built with Open Watcom by `scripts/buil
 Its driver source is unchanged. Its test program is edited to compile, so this is not its own build.
 Logs are in `build/results/`, which git ignores.
 
+*Added 26 Dec 2026:* that script and `run-glsmp-reference.ps1` were removed before the source is
+published, because the first quoted lines of Glidulator's GPL code. Our own driver's tests,
+`run-qemu-matrix.ps1 -Cores` and `-Jobs`, replaced them after Phase 0.
+
 VM results only. Speed and timing here say nothing about real machines.
 
 ## What was seen
