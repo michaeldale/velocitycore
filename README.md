@@ -12,6 +12,12 @@ Windows 95, 98 and Me run on one core, however many the machine has.
 VelocityCore starts the others and runs code written for it on them. Windows
 itself stays on its one core and is not changed.
 
+![The VelocityCore panel with four cores at work, beside the demo](docs/images/panel-and-demo.png)
+
+*The panel and the demo on Windows 98 SE, with 0.1.0. Core 0 runs Windows, and the three extra cores
+help to draw the picture. Taken in a QEMU virtual machine with four cores, so its speed says nothing about a
+real computer.*
+
 ## Current version: 0.1.1, in development. The download is 0.1.0, a pre-release for testing
 
 **This is experimental. It can lock up Windows.** Use it only on a computer whose
@@ -42,6 +48,19 @@ has been built and tested, and the [changelog](CHANGELOG.md) for changes.
   program needs only one version of its code.
 - **Install as a device.** Update, disable and remove it in Device Manager.
 - **Handle hyperthreading separately** from real cores.
+
+## The panel and the taskbar icon
+
+The extra cores sleep until a program asks for them. The panel shows each core and its load, has the
+settings, and can run a test or save a report.
+
+![The panel with the extra cores asleep](docs/images/panel-asleep.png)
+
+The load can also be shown beside the clock (enlarged here):
+
+| Extra cores asleep | Extra cores at work, one column for each core |
+|---|---|
+| ![Taskbar with the VelocityCore logo](docs/images/tray-asleep.png) | ![Taskbar with four load columns](docs/images/tray-running.png) |
 
 ## What it will not do
 
