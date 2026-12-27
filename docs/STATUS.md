@@ -1,6 +1,6 @@
 # What is verified and what is open
 
-Status: open, last updated 2026-12-18
+Status: open, last updated 2026-12-27
 
 ## Verified
 
@@ -70,7 +70,7 @@ From reading their source and documents on 2026-12-17:
 | Does looking slow core 0 through turbo? Not seen on the i5-4570, whose turbo under Windows 98 is not known. [Review of Glidulator](decisions/2026-12-18-glidulator-performance-review.md) has three more findings. | A machine with turbo known on |
 | Does `vcWaitFor` help Velocity9x's own build, which a spin slowed by 28%? | Velocity9x trial |
 | Does the Velocity9x trial pass with the [deadlock](issues/2026-12-17-first-use-deadlock.md) fixed? | Velocity9x trial |
-| Does it all hold with KernelEx installed? | Before testers use it |
+| Does it all hold with KernelEx installed? | Next: 0.1.0 is public without it, and says so |
 | A MinGW version of the library | Before release |
 | Can a driver hear of a finished job sooner than 20 ms? | When a driver needs it |
 | Do MWAIT and the BIOS parking loop work on other machines? Yes on the i5-4570. | Hardware gate |

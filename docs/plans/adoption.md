@@ -1,6 +1,6 @@
 # Making VelocityCore useful to other people
 
-Status: open. Recommended 18 Dec 2026, added at Michael's request; nothing started.
+Status: in progress. Recommended 18 Dec 2026, added at Michael's request; only item 8 is started.
 
 The driver works on two real machines and has a guide and an MIT licence. What stands between it and other
 projects using it is below, most useful first. Each item says what done looks like. Items that touch other people
@@ -83,6 +83,9 @@ with KernelEx.
 
 - Mirror the repository to a public host, signed downloads, and the panel's update check (Phase 3 and 6).
 - The signing key and the update server entry are on the roadmap's "Still to decide" list.
+- *In part, 27 Dec 2026:* the repository and pre-release 0.1.0 are on [GitHub](https://github.com/michaeldale/velocitycore), at
+  Michael's request, before KernelEx, AMD and sleep were tested. The zip has the driver and panel, not the library,
+  and is not signed. There is no update check.
 - Done when: a tagged release with the driver, panel, library, headers, guide, samples and licence can be
   downloaded and installed by someone outside.
 

@@ -5,7 +5,7 @@ leave idle. It covers building with the library, the two ways to hand work over,
 shipping. The header [`include/velocitycore/velcore.h`](../include/velocitycore/velcore.h) is the reference for
 each call; this page says how they fit together.
 
-**The interface is version 1 and not frozen yet.** Calls may still change before the first release. A program
+**The interface is version 1 and not frozen yet.** Calls may still change before it is frozen. A program
 built against version 1 will keep working with every later driver, and with no driver at all.
 
 VelocityCore is under the [MIT licence](../LICENSE): use it in any program or driver, open or closed, and ship
@@ -31,7 +31,7 @@ on an Atom N280 with its hyperthread switched on.
 
 - **Open Watcom** to build. A MinGW version of the library does not exist yet.
 - From this repository: the `include/velocitycore` headers and `velcore.lib` (built by
-  [`scripts/build.ps1`](../scripts/build.ps1), or from a tester package).
+  [`scripts/build.ps1`](../scripts/build.ps1); the release zip does not have it).
 - To use extra cores: `VELCORE.VXD` installed, and a processor with more than one core or thread. Without them the
   same calls run your work on the normal processor, so you need only one version of your code.
 

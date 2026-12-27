@@ -12,6 +12,8 @@ PLEASE READ FIRST
   another it can lock up Windows.
   Use a computer whose contents you can lose, or make a backup first.
 
+  Not tested: AMD processors, KernelEx, and sleep on a real computer.
+
   Do not use it together with GLSMP.VXD (Glidulator), smp.vxd or APEMU.
 
 INSTALL
@@ -34,8 +36,9 @@ TEST
   1. In the panel, press Test. It takes about half a minute.
   2. Run VCDEMO.EXE. Press 1, 2 and 3. After 2 to 20 seconds the title shows the
      pictures drawn each second with one core, with jobs, and with core threads.
-  3. In the panel, press Save report. Send us VCREPORT.TXT, from
-     C:\Program Files\VelocityCore, and tell us:
+  3. In the panel, press Save report. Open an issue at
+     https://github.com/michaeldale/velocitycore/issues
+     with VCREPORT.TXT, from C:\Program Files\VelocityCore, and tell us:
        - which computer or mainboard, and which processor
        - the three numbers from VCDEMO
        - anything that went wrong, and what you did just before it
@@ -71,4 +74,5 @@ OTHER PROGRAMS HERE
   VCSURVEY.EXE  writes what the computer has to VCSURVEY.TXT. Changes nothing
   VELCORE.INF   to install by hand with Add New Hardware, Have Disk
 
-This is unfinished work, given for testing only. Please do not pass it on.
+This is unfinished work, for testing. Source and newer versions:
+https://github.com/michaeldale/velocitycore

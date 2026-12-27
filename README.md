@@ -12,7 +12,7 @@ Windows 95, 98 and Me run on one core, however many the machine has.
 VelocityCore starts the others and runs code written for it on them. Windows
 itself stays on its one core and is not changed.
 
-## Current version: 0.1.0, in development
+## Current version: 0.1.0, a pre-release for testing
 
 **This is experimental. It can lock up Windows.** Use it only on a computer whose
 contents you can lose, or make a backup first.
@@ -22,9 +22,12 @@ contents you can lose, or make a backup first.
   N280 netbook. AMD processors, sleep on a real computer, KernelEx, and other versions of
   Windows are not tested.
 - **The interface may still change.** Version 1 is not frozen, so a program built now
-  may need changes before the first release.
-- **There is no driver to download yet.** Building it needs Open Watcom and the
-  Windows 98 DDK: `./scripts/build.ps1`.
+  may need changes later.
+- **Download:** the zip on the [releases page](https://github.com/michaeldale/velocitycore/releases) has the driver,
+  setup, panel, demo and tests. Read its `README.TXT` first. It is not signed. The library for
+  programs is not in it: build that from the source, with Open Watcom and the Windows 98 DDK,
+  using `./scripts/build.ps1`.
+- **Reports are welcome**, good or bad, as [issues](https://github.com/michaeldale/velocitycore/issues).
 
 The design is in the [plan](docs/plans/multi-core-driver.md). See [STATUS.md](docs/STATUS.md) for what
 has been built and tested, and the [changelog](CHANGELOG.md) for changes.
