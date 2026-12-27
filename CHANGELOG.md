@@ -10,6 +10,10 @@ Before 1.0.0, the programming interface may change in any minor version.
 Each user-visible change says what was tested and on which machine, or says that
 it was not tested.
 
+## 0.1.1 - not yet released
+
+No changes yet.
+
 ## 0.1.0 - 2026-12-27
 
 First public version, a pre-release for testing. Not tested: AMD processors, KernelEx, sleep on a real

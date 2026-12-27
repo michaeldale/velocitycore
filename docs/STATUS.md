@@ -4,6 +4,10 @@ Status: open, last updated 2026-12-27
 
 ## Verified
 
+- **The files of the 0.1.0 release** (build dd95c85d) passed `-Jobs` and `-Cores` in QEMU on 2026-12-27 in seven
+  processor layouts. `4cores-acpi` did not reach the desktop, as before. They were not run on a real machine;
+  earlier builds were.
+
 On Windows 98 SE, 2026-12-17. Two real machines so far, the i5-4570 and the Atom netbook. The rest is
 from VMs.
 

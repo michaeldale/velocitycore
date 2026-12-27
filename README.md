@@ -12,7 +12,7 @@ Windows 95, 98 and Me run on one core, however many the machine has.
 VelocityCore starts the others and runs code written for it on them. Windows
 itself stays on its one core and is not changed.
 
-## Current version: 0.1.0, a pre-release for testing
+## Current version: 0.1.1, in development. The download is 0.1.0, a pre-release for testing
 
 **This is experimental. It can lock up Windows.** Use it only on a computer whose
 contents you can lose, or make a backup first.
