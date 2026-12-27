@@ -4,10 +4,10 @@ Status: open, last updated 2026-12-27
 
 ## Verified
 
-- **The driver of the 0.1.0 release** (build dd95c85d) passed `-Jobs` and `-Cores` in QEMU on 2026-12-27 in
-  `nehalem-2c4t`; the other layouts are being repeated. A first run in seven layouts passed, but with an older
-  driver that was installed in the guest: the tests use an installed driver before the one beside them. The
-  released build was not run on a real machine; earlier builds were.
+- **The driver of the 0.1.0 release** (build dd95c85d) passed `-Jobs` and `-Cores` in QEMU on 2026-12-27 in seven
+  processor layouts, confirmed as the loaded driver before each run. `4cores-acpi` did not reach the desktop, as
+  before. A first run that day did not count: the guest had an older driver installed, and the tests use an
+  installed driver before the one beside them. Not run on a real machine; earlier builds were.
 
 On Windows 98 SE, 2026-12-17. Two real machines so far, the i5-4570 and the Atom netbook. The rest is
 from VMs.
