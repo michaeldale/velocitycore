@@ -33,6 +33,9 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
 - `./scripts/run-qemu-matrix.ps1 -Jobs` does the same for jobs and core threads. Run it
   after changing the driver, the workers or `src/lib`. `run-jobs.ps1` runs them in a guest
   that is already up.
+- `check-driver.ps1` is called by the run scripts and stops them when the guest has another
+  driver loaded than the build to test. Install the build with `VCSETUP /driver` and restart
+  the guest, or remove the driver.
 - `package.ps1` makes the zip for testers, from a committed tree.
 - `run-soak.ps1` compares results for a long time while Windows pages. Not required for now
   (Michael, 17 Dec 2026). Run it only when asked. Add each

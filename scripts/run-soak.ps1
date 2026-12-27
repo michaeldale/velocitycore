@@ -20,6 +20,7 @@ foreach ($name in "VCTEST.EXE", "VELCORE.VXD") {
     & $control put -Host $Guest -Port $Port -Source (Join-Path $Package $name) -Destination "C:\VCTEST\$name" | Out-Null
     if ($LASTEXITCODE) { throw "Could not copy $name to the guest" }
 }
+& (Join-Path $PSScriptRoot "check-driver.ps1") -Guest $Guest -Port $Port -Package $Package
 $log = 'C:\VCTEST\SOAK.LOG'
 $arguments = "/load /log $log /soak $Seconds"
 if ($Calm) { $arguments += " /calm" }

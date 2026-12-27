@@ -1,6 +1,7 @@
 # Runs VCCORES, the start, sleep, wake and stop test, in a running guest.
 # Each entry of -Tests is one command line; "" is the single start and stop.
-# The driver beside the tool is used unless one is installed.
+# The driver beside the tool is used unless one is installed; check-driver.ps1
+# stops the run if that one is another build.
 [CmdletBinding()]
 param(
     [string]$Guest = "127.0.0.1",
@@ -22,6 +23,7 @@ if (-not $NoCopy) {
         if ($LASTEXITCODE) { throw "Could not copy $name to the guest" }
     }
 }
+& (Join-Path $PSScriptRoot "check-driver.ps1") -Guest $Guest -Port $Port -Package $package
 foreach ($test in $Tests) {
     "===== VCCORES $test"
     $answer = & $control exec -Host $Guest -Port $Port -Application 'C:\VCTEST\VCCORES.EXE' `

@@ -25,6 +25,8 @@ Filed: YYYY-MM-DD. Found in: <version and build ID>, <VM or machine>.
 
 ## Closed
 
+- [2026-12-27 The guest tests passed while an older driver was
+  loaded](2026-12-27-tests-passed-with-older-driver.md). The run scripts now refuse another build.
 - [2026-12-19 3DMark03 stops at "Timer hardware not found" when Windows has no 1 ms timer periods
   left](2026-12-19-3dmark03-timer-hardware-not-found.md). Not caused by VelocityCore. On the
   i5-4570 about one agent reset in ten also brings up a boot whose multimedia timer does not

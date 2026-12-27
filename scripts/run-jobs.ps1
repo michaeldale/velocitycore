@@ -1,6 +1,7 @@
 # Runs VCTEST, the job and core thread tests, in a running guest. Each entry of
 # -Tests is one command line; "" is every test but the long one ("/soak 3600").
-# The driver beside the tool is used unless one is installed.
+# The driver beside the tool is used unless one is installed; check-driver.ps1
+# stops the run if that one is another build.
 [CmdletBinding()]
 param(
     [string]$Guest = "127.0.0.1",
@@ -23,6 +24,7 @@ if (-not $NoCopy) {
         if ($LASTEXITCODE) { throw "Could not copy $name to the guest" }
     }
 }
+& (Join-Path $PSScriptRoot "check-driver.ps1") -Guest $Guest -Port $Port -Package $Package
 foreach ($test in $Tests) {
     "===== VCTEST $test"
     $answer = & $control exec -Host $Guest -Port $Port -Application 'C:\VCTEST\VCTEST.EXE' `

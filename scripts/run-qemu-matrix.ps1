@@ -44,8 +44,8 @@ foreach ($layout in $layouts) {
         Start-Sleep -Seconds 4
         $folder = Join-Path $repoRoot "build\results\qemu-$($layout.Name)"
         if ($Jobs) {
-            & (Join-Path $PSScriptRoot "run-jobs.ps1")
-            & $guest stop | Out-Null
+            # A wrong driver throws: every layout has the same disk, so stop there.
+            try { & (Join-Path $PSScriptRoot "run-jobs.ps1") } finally { & $guest stop | Out-Null }
             Start-Sleep -Seconds 3
             continue
         }
@@ -54,8 +54,7 @@ foreach ($layout in $layouts) {
             if ($layout.Cores -eq 0) { $tests = @("") } # expected: nothing to start
             if ($layout.Mwait) { $tests += "/mwait", "/mwait /cycles $Cycles" }
             if ($layout.Threads) { $tests += "/all", "/all /cycles $Cycles" }
-            & (Join-Path $PSScriptRoot "run-cores.ps1") -Tests $tests
-            & $guest stop | Out-Null
+            try { & (Join-Path $PSScriptRoot "run-cores.ps1") -Tests $tests } finally { & $guest stop | Out-Null }
             Start-Sleep -Seconds 3
             continue
         }
