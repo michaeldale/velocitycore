@@ -4,10 +4,12 @@ Status: open, last updated 2026-12-29
 
 ## Verified
 
-- **0.1.1 in development** (build 3dd50e16 with changes, 2026-12-29) passed `-Cores` and `-Jobs` in QEMU in seven
-  processor layouts, and so did the published test programs of 0.1.0 with its driver (`-Jobs -Released`), which shows
-  that the [frozen interface](decisions/2026-12-29-interface-version-1-frozen.md) still holds. `4cores-acpi` did not
-  reach the desktop, as before. Not run on a real machine.
+- **The driver of the 0.1.1 release** (build e89d1dbe) passed `-Cores` and `-Jobs` in QEMU on 2026-12-29 in seven
+  processor layouts, confirmed as the loaded driver before each run. So did the published test programs of 0.1.0
+  with it (`-Jobs -Released`), which shows that the
+  [frozen interface](decisions/2026-12-29-interface-version-1-frozen.md) still holds. `4cores-acpi` did not reach the
+  desktop, as before. Setup updated the published 0.1.0 to it, which took a restart as intended, and removed it. Not
+  run on a real machine; earlier builds were.
 - **The driver leaves the cores alone when w9xSMP has them:** in QEMU with a made-up block, no INIT reached them and a
   program's work ran on core 0. w9xSMP itself was not run. [Plan, item 1](plans/w9xsmp-review-improvements.md)
 - **The driver of the 0.1.0 release** (build dd95c85d) passed `-Jobs` and `-Cores` in QEMU on 2026-12-27 in seven
@@ -81,7 +83,7 @@ From reading their source and documents on 2026-12-17:
 | Does looking slow core 0 through turbo? Not seen on the i5-4570, whose turbo under Windows 98 is not known. [Review of Glidulator](decisions/2026-12-18-glidulator-performance-review.md) has three more findings. | A machine with turbo known on |
 | Does `vcWaitFor` help Velocity9x's own build, which a spin slowed by 28%? | Velocity9x trial |
 | Does the Velocity9x trial pass with the [deadlock](issues/2026-12-17-first-use-deadlock.md) fixed? | Velocity9x trial |
-| Does it all hold with KernelEx installed? | Next: 0.1.0 is public without it, and says so |
+| Does it all hold with KernelEx installed? | Next: 0.1.1 is public without it, and says so |
 | A MinGW version of the library | Before release |
 | Can a driver hear of a finished job sooner than 20 ms? | When a driver needs it |
 | Do MWAIT and the BIOS parking loop work on other machines? Yes on the i5-4570. | Hardware gate |
