@@ -14,7 +14,8 @@ PLEASE READ FIRST
 
   Not tested: AMD processors, KernelEx, and sleep on a real computer.
 
-  Do not use it together with GLSMP.VXD (Glidulator), smp.vxd or APEMU.
+  Do not use it together with GLSMP.VXD (Glidulator), smp.vxd, APEMU or
+  w9xSMP. If one of them has the cores, VelocityCore leaves them alone.
 
 INSTALL
 
@@ -73,6 +74,11 @@ OTHER PROGRAMS HERE
   VCTEST.EXE    the full test, with many options
   VCSURVEY.EXE  writes what the computer has to VCSURVEY.TXT. Changes nothing
   VELCORE.INF   to install by hand with Add New Hardware, Have Disk
+
+FOR PROGRAMMERS
+
+  The programming interface, version 1, is frozen as 0.1.0 had it: a program
+  built for it works with this and later drivers.
 
 This is unfinished work, for testing. Source and newer versions:
 https://github.com/michaeldale/velocitycore

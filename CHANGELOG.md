@@ -10,7 +10,11 @@ Interface version 1 is frozen as 0.1.0 has it. Later versions can add to it, but
 Each user-visible change says what was tested and on which machine, or says that
 it was not tested.
 
-## 0.1.1 - not yet released
+## 0.1.1 - 2026-12-29
+
+A pre-release for testing. Not tested, as for 0.1.0: AMD processors, KernelEx, sleep on a real computer, and any
+Windows other than 98 SE. This version ran in QEMU only; earlier builds ran on two real computers. The files are not
+signed.
 
 - **The programming interface is frozen** as 0.1.0 published it. A program or driver built for 0.1.0 works with
   this version, and nothing in this version changes the interface. The build now checks every call as well as the

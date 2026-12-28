@@ -15,7 +15,7 @@ tracks progress only.
 | 3 | Installer, control panel, tester report | 98 SE | Built and passed in VMs 2026-12-17: [record](docs/decisions/2026-12-17-phase3-setup-and-panel.md). [Package](docs/decisions/2026-12-17-tester-package.md) ready. Not tried by a tester. Update check and report button: later, before the first outside tester. |
 | 4 | Velocity9x software Direct3D as the first client. Stop here if there is no clear gain. | Real machines | Parked until after the next Velocity9x release |
 | 5 | Hyperthreading on the Atom netbook | Real machines | It works, 1.66 times as fast in the demo. Not measured in a real program. |
-| 6 | Release with SDK and samples | | Pre-release 0.1.0 published on GitHub 2026-12-27, source and test zip, not signed. No SDK package yet. What it takes for others to use it: [adoption plan](docs/plans/adoption.md) |
+| 6 | Release with SDK and samples | | Pre-releases on GitHub, source and test zip, not signed: 0.1.0 on 2026-12-27, 0.1.1 on 2026-12-29. No SDK package yet. What it takes for others to use it: [adoption plan](docs/plans/adoption.md) |
 
 ## Making it useful to other people
 
