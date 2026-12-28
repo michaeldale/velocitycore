@@ -102,4 +102,6 @@ From the [Glidulator review](../decisions/2026-12-18-glidulator-performance-revi
 - each core thread's record on its own cache line;
 - later, no TLB flush on a core thread's wake unless its page tables changed.
 
+How, and in what order: item 2 of the [w9xSMP review plan](w9xsmp-review-improvements.md).
+
 Done when: each is measured on the i5-4570 against the build before it, and kept only if it helps.
