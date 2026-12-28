@@ -7,6 +7,7 @@
  * on only while one IPI is sent, with interrupts off.
  */
 #include "cores.h"
+#include "velocitycore/w9xsmp.h"
 #include "blobs.h" /* start16_code and worker32_code, made by build.ps1 */
 
 #define DEFAULT_WAIT_US 100000ul
@@ -634,6 +635,41 @@ int velcore_cores_other_driver(void)
            velcore_driver_loaded("APBRIDGE");
 }
 
+/* One mapping, made once and kept, because it cannot be freed. */
+static int read_dos_memory(vc_u32 address, void *out, vc_u32 bytes)
+{
+    static const vc_u8 *memory;
+
+    if (!memory) {
+        memory = (const vc_u8 *)velcore_map_physical(0, 0xA0000ul);
+    }
+    if (!memory || address >= 0xA0000ul || bytes > 0xA0000ul - address) {
+        return 0;
+    }
+    copy(out, memory + address, bytes);
+    return 1;
+}
+
+/*
+ * w9xSMP takes the cores from DOS, so its block is there before this driver or
+ * not at all, and one search is enough. It can let them go while Windows runs,
+ * so a block that was found is read again. Its VxD only gives a game access to
+ * the block and sends no interrupts (source/src/vxd/w9xsmp.asm, b697804): one
+ * that is loaded after our start takes nothing, so only a start asks for it.
+ */
+static int w9xsmp_has_cores(void)
+{
+    static vc_u32 region;
+    static int searched;
+
+    if (!searched) {
+        region = vc_find_w9xsmp(read_dos_memory);
+        searched = 1;
+    }
+    return (region && vc_w9xsmp_holds(read_dos_memory, region)) ||
+           velcore_driver_loaded("W9XSMP  ");
+}
+
 static vc_u32 start_cores(const struct velcore_start_request *request)
 {
     vc_u32 result;
@@ -644,7 +680,7 @@ static vc_u32 start_cores(const struct velcore_start_request *request)
     if (report.running) {
         return VELCORE_OK;
     }
-    if (velcore_cores_other_driver()) {
+    if (velcore_cores_other_driver() || w9xsmp_has_cores()) {
         return VELCORE_OTHER_DRIVER;
     }
     result = discover();

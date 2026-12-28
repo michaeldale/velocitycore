@@ -1,6 +1,6 @@
 # Improvements from the w9xSMP review
 
-Status: open. Written 28 Dec 2026 at Michael's request. Nothing here is built or measured.
+Status: in progress. Written 28 Dec 2026 at Michael's request. Item 1 is built and passed in QEMU; the rest is not started.
 
 w9xSMP (Peter Truchly, https://github.com/VasilijP/w9xSMP, read at `b697804`, 24 Dec 2026) starts the spare cores
 from DOS, before Windows, and draws three Need for Speed games on them through its own `GLIDE2X.DLL`. This plan
@@ -23,6 +23,31 @@ Faults found in w9xSMP, checked against our source by reading:
 | Idle cores never sleep | MWAIT or HLT |
 
 ## 1. Notice that w9xSMP has the cores
+
+**Built 29 Dec 2026, passed in QEMU.** `src/common/w9xsmp.c` finds the block, and `start_cores` asks for it
+(`src/vxd/cores.c`). `scripts/run-w9xsmp.ps1` boots Windows 98 SE with four processors and a made-up block from
+`tools/diag/vcblock.asm`:
+
+- With the block in use the start is refused, `VCTEST` passes without workers (1,017 checks), and the panel's report
+  names w9xSMP. The registers of the three other processors, read from QEMU, were the same before and after, so no
+  INIT reached them.
+- With a block whose cores have all stopped, the cores start, and QEMU shows other registers.
+
+What differs from the plan below:
+
+- The VxD `W9XSMP` counts only when cores are about to start, not while ours run. It sends no interrupts
+  (`source/src/vxd/w9xsmp.asm`), so one that a game loads later has taken nothing, and giving up running cores for it
+  would lose work for no reason.
+- A block that was found is read again at each start, because w9xSMP can stop its cores while Windows runs.
+
+Open:
+
+- **w9xSMP itself has not been run beside it.** The layout is from its source at `b697804`; a later version may move it.
+- **A block can outlive a warm restart** if nothing overwrote it, and it would still have its own right address. Then
+  cores that are free are refused until the computer is switched off and on. Not seen, and w9xSMP's own check for it,
+  a run number in a file, is not something this driver can use. It errs on the side that harms nobody.
+
+The plan as it was:
 
 **Fault, by reading.** `velcore_cores_other_driver` (`src/vxd/cores.c`) knows GLSMP, SMP and APBRIDGE. With w9xSMP
 in use it finds none of them, so the first client would send INIT to cores that are drawing a game.
@@ -102,7 +127,7 @@ of question with APERF and MPERF (`worker/worker.c`): their ratio is the clock a
 
 - Read E7h and E8h only if CPUID leaf 6, ECX bit 0, is set. Read them on the core they describe.
 - Show each worker's clock in `VCPANEL` and in the report, and core 0's with it. If that adds to a shared structure it is
-  an interface change, so decide it before version 1 is frozen.
+  an interface change: version 1 is frozen, so it can only be a new field at the end.
 - Then measure core 0 with the workers asleep, looking and busy, on a machine whose turbo is known to be on.
 
 Do not ask for a higher clock as w9xSMP does (MSR 199h). It changes the machine for every program, and nothing here has

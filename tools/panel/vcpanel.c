@@ -76,7 +76,7 @@ static const char *reason_text(vc_u32 reason)
         "The local APIC could not be switched on", "Out of memory",
         "The other cores did not answer", "A core could not be parked", "Busy",
         "Ready. No program is using it", "Switched off",
-        "Another multi-core driver is loaded (GLSMP, smp.vxd or APEMU)", "Going to sleep"
+        "The cores are in use by GLSMP, smp.vxd, APEMU or w9xSMP", "Going to sleep"
     };
 
     return reason < sizeof text / sizeof text[0] ? text[reason] : "Unknown problem";
@@ -193,6 +193,8 @@ static void measure(void)
         sprintf(head[1], "%lu extra core%s running, %lu program%s or driver%s connected",
                 status.running, status.running == 1 ? "" : "s", status.clients,
                 status.clients == 1 ? "" : "s", status.clients == 1 ? "" : "s");
+    } else if (status.reason == VELCORE_OTHER_DRIVER) {
+        strcpy(head[1], "VelocityCore leaves them alone, and programs use core 0 only");
     } else {
         sprintf(head[1], "%lu extra core%s found, asleep until a program needs %s",
                 status.available, status.available == 1 ? "" : "s",

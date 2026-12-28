@@ -6,14 +6,21 @@ param(
     [switch]$Cores,
     # Run the job and core thread tests instead.
     [switch]$Jobs,
-    [int]$Cycles = 1000
+    # With -Jobs: the test programs of 0.1.0, to check that interface version 1 still holds.
+    [switch]$Released,
+    [int]$Cycles = 1000,
+    # 1 to 7: on another guest, so that runs with different -Only can go side by side.
+    # Give each no more than its share of the processor, or timed tests may fail.
+    [int]$Instance = 0
 )
 
 $ErrorActionPreference = "Stop"
+if ($Released -and -not $Jobs) { throw "-Released goes with -Jobs" }
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $control = $env:V9X_AGENT_CTL
 if (-not $control) { $control = "C:\everything\v9x-remote-agent\scripts\v9xctl.ps1" }
 $guest = Join-Path $PSScriptRoot "qemu-guest.ps1"
+$port = 9895 + $Instance
 $survey = Join-Path $PSScriptRoot "run-survey.ps1"
 
 # QEMU's MP table lists one processor per socket. With ACPI off, only a layout
@@ -32,12 +39,12 @@ foreach ($layout in $layouts) {
     if ($Only.Count -and $Only -notcontains $layout.Name) { continue }
     "######## $($layout.Name): -cpu $($layout.Cpu) -smp $($layout.Smp)"
     $machine = $layout.Machine; if (-not $machine) { $machine = "pc,acpi=off" }
-    & $guest start -Cpu $layout.Cpu -Smp $layout.Smp -Machine $machine | Out-Null
+    & $guest start -Cpu $layout.Cpu -Smp $layout.Smp -Machine $machine -Instance $Instance | Out-Null
     $deadline = (Get-Date).AddSeconds(240)
     $ready = $false
     while (-not $ready -and (Get-Date) -lt $deadline) {
         Start-Sleep -Seconds 6
-        $answer = & $control info -Host 127.0.0.1 -Port 9895 -Json -ConnectTimeoutSeconds 5 2>$null
+        $answer = & $control info -Host 127.0.0.1 -Port $port -Json -ConnectTimeoutSeconds 5 2>$null
         $ready = "$answer" -match '"DesktopReady":true'
     }
     if ($ready) {
@@ -45,7 +52,7 @@ foreach ($layout in $layouts) {
         $folder = Join-Path $repoRoot "build\results\qemu-$($layout.Name)"
         if ($Jobs) {
             # A wrong driver throws: every layout has the same disk, so stop there.
-            try { & (Join-Path $PSScriptRoot "run-jobs.ps1") } finally { & $guest stop | Out-Null }
+            try { & (Join-Path $PSScriptRoot "run-jobs.ps1") -Port $port -Released:$Released } finally { & $guest stop -Instance $Instance | Out-Null }
             Start-Sleep -Seconds 3
             continue
         }
@@ -54,14 +61,14 @@ foreach ($layout in $layouts) {
             if ($layout.Cores -eq 0) { $tests = @("") } # expected: nothing to start
             if ($layout.Mwait) { $tests += "/mwait", "/mwait /cycles $Cycles" }
             if ($layout.Threads) { $tests += "/all", "/all /cycles $Cycles" }
-            try { & (Join-Path $PSScriptRoot "run-cores.ps1") -Tests $tests } finally { & $guest stop | Out-Null }
+            try { & (Join-Path $PSScriptRoot "run-cores.ps1") -Port $port -Tests $tests } finally { & $guest stop -Instance $Instance | Out-Null }
             Start-Sleep -Seconds 3
             continue
         }
-        & $survey -Output (Join-Path $folder "survey.txt")
+        & $survey -Port $port -Output (Join-Path $folder "survey.txt")
     } else {
         "guest did not reach the desktop in 240 seconds"
     }
-    & $guest stop | Out-Null
+    & $guest stop -Instance $Instance | Out-Null
     Start-Sleep -Seconds 3
 }

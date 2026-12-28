@@ -510,8 +510,9 @@ there are none. Add it when testers get VelocityCore or when the trial starts, w
 looks, and must not start the cores.
 
 *Trial begun, 17 Dec 2026, in a VM:* a worker runs code in Velocity9x's HAL and writes video memory. It stopped at a
-[lock-up in VelocityCore](../issues/2026-12-17-first-use-deadlock.md), now fixed. It asks for these before the
-interface is frozen, none of them done yet:
+[lock-up in VelocityCore](../issues/2026-12-17-first-use-deadlock.md), now fixed. It asks for these,
+none of them done yet. Version 1 was frozen without them
+([record](../decisions/2026-12-29-interface-version-1-frozen.md)), so each has to be an addition:
 - name the parts of a module to register, and not all of it;
 - have `vcThreadStart` refuse when there is no worker, if asked;
 - wait until a core thread has caught up;

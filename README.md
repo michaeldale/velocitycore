@@ -27,8 +27,11 @@ contents you can lose, or make a backup first.
   machines (QEMU and VMware) and on two real computers, an Intel Core i5-4570 and an Atom
   N280 netbook. AMD processors, sleep on a real computer, KernelEx, and other versions of
   Windows are not tested.
-- **The interface may still change.** Version 1 is not frozen, so a program built now
-  may need changes later.
+- **The interface is frozen.** A program built for version 1, as 0.1.0 has it, keeps
+  working with later drivers. [Record](docs/decisions/2026-12-29-interface-version-1-frozen.md)
+- **Not together with w9xSMP.** Both want the same cores, so use one of them in a Windows
+  session. If w9xSMP has taken the cores, VelocityCore leaves them alone and runs
+  programs' work on core 0.
 - **Download:** the zip on the [releases page](https://github.com/michaeldale/velocitycore/releases) has the driver,
   setup, panel, demo and tests. Read its `README.TXT` first. It is not signed. The library for
   programs is not in it: build that from the source, with Open Watcom and the Windows 98 DDK,
@@ -136,8 +139,10 @@ install normally and report that no extra cores are available.
   Windows threads to other cores.
 - [Glidulator](https://github.com/ElTentakel/Glidulator) by ElTentakel, whose
   `GLSMP.VXD` draws on other cores under Windows 9x.
+- [w9xSMP](https://github.com/VasilijP/w9xSMP) by Peter Truchly, which starts the
+  cores from DOS and draws three Need for Speed games on them.
 
-VelocityCore is new code. Both projects showed that the idea works, and
+VelocityCore is new code. smp.vxd and Glidulator showed that the idea works, and
 Glidulator's documentation of the problems it met shaped the design.
 
 ## Licence

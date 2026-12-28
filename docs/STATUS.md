@@ -1,9 +1,15 @@
 # What is verified and what is open
 
-Status: open, last updated 2026-12-27
+Status: open, last updated 2026-12-29
 
 ## Verified
 
+- **0.1.1 in development** (build 3dd50e16 with changes, 2026-12-29) passed `-Cores` and `-Jobs` in QEMU in seven
+  processor layouts, and so did the published test programs of 0.1.0 with its driver (`-Jobs -Released`), which shows
+  that the [frozen interface](decisions/2026-12-29-interface-version-1-frozen.md) still holds. `4cores-acpi` did not
+  reach the desktop, as before. Not run on a real machine.
+- **The driver leaves the cores alone when w9xSMP has them:** in QEMU with a made-up block, no INIT reached them and a
+  program's work ran on core 0. w9xSMP itself was not run. [Plan, item 1](plans/w9xsmp-review-improvements.md)
 - **The driver of the 0.1.0 release** (build dd95c85d) passed `-Jobs` and `-Cores` in QEMU on 2026-12-27 in seven
   processor layouts, confirmed as the loaded driver before each run. `4cores-acpi` did not reach the desktop, as
   before. A first run that day did not count: the guest had an older driver installed, and the tests use an
@@ -51,7 +57,7 @@ from VMs.
 - Glidulator's driver starts extra cores and runs jobs on them in QEMU and VMware.
   [Record](decisions/2026-12-17-phase0-cores-in-vms.md)
 - The CPU table and topology code passes 64 host checks, the queue and memory rules 82,
-  the numbers of the interface 94, and the survey tool reads the
+  the calls and numbers of the interface 132, the search for w9xSMP's block 35, and the survey tool reads the
   ACPI and MP tables correctly in both VMs.
 
 ## Known from other projects, not repeated by us
@@ -70,7 +76,7 @@ From reading their source and documents on 2026-12-17:
 | Question | Answered in |
 |---|---|
 | Do cores come back after a real sleep? Tried only in VMware. | Hardware gate, with somebody at the PC |
-| Is anything missing in the interface for Velocity9x? Its trial asked for five things, see the plan, and five more on 18 Dec: [record](decisions/2026-12-18-velocity9x-trial-findings.md). `vcOpenEx` lets a program register only parts of its module. Then freeze version 1. | Velocity9x trial |
+| Is anything missing in the interface for Velocity9x? Its trial asked for five things, see the plan, and five more on 18 Dec: [record](decisions/2026-12-18-velocity9x-trial-findings.md). `vcOpenEx` lets a program register only parts of its module. Version 1 is [frozen](decisions/2026-12-29-interface-version-1-frozen.md), so what is missing has to be an addition. | Velocity9x trial |
 | Does a worker write a real aperture write-combined? Tested with a stand-in on the netbook and the i5-4570. | Velocity9x on the i5-4570 |
 | Does looking slow core 0 through turbo? Not seen on the i5-4570, whose turbo under Windows 98 is not known. [Review of Glidulator](decisions/2026-12-18-glidulator-performance-review.md) has three more findings. | A machine with turbo known on |
 | Does `vcWaitFor` help Velocity9x's own build, which a spin slowed by 28%? | Velocity9x trial |

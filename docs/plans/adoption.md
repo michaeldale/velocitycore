@@ -1,6 +1,6 @@
 # Making VelocityCore useful to other people
 
-Status: in progress. Recommended 18 Dec 2026, added at Michael's request; only item 8 is started.
+Status: in progress. Recommended 18 Dec 2026, added at Michael's request; item 2 is done and item 8 is started.
 
 The driver works on two real machines and has a guide and an MIT licence. What stands between it and other
 projects using it is below, most useful first. Each item says what done looks like. Items that touch other people
@@ -23,6 +23,10 @@ Watcom, so `velcore.lib` is out of their reach.
   builds with both compilers.
 
 ## 2. Freeze interface version 1
+
+**Done 29 Dec 2026:** frozen as 0.1.0 has it, with `vcWaitFor`, `vcOpenEx` and `vcThreadSpin` in it, and before the
+re-test and the MinGW library ([record](../decisions/2026-12-29-interface-version-1-frozen.md)). The rest of this
+item is the plan as it was.
 
 People will not build on something marked "may change".
 

@@ -24,7 +24,7 @@ static const char *const results[] = {
     "ok", "no CPUID, MSRs or time-stamp counter", "only one core",
     "x2APIC mode is not supported", "the local APIC could not be switched on",
     "no memory", "no core answered", "a core could not be parked", "busy", "not started",
-    "switched off", "another multi-core driver is loaded", "suspended"
+    "switched off", "GLSMP, smp.vxd, APEMU or w9xSMP has the cores", "suspended"
 };
 static const char *const sources[] = { "no table", "ACPI table", "MP table",
                                        "trying the IDs no table lists" };

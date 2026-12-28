@@ -19,13 +19,13 @@ tracks progress only.
 
 ## Making it useful to other people
 
-[docs/plans/adoption.md](docs/plans/adoption.md), most useful first: a MinGW library, freezing interface version 1,
+[docs/plans/adoption.md](docs/plans/adoption.md), most useful first: a MinGW library, freezing interface version 1
+([done](docs/decisions/2026-12-29-interface-version-1-frozen.md) 2026-12-29),
 small samples, one well-known program made faster, a results table from testers, more hardware, other Windows
-versions, a public release, a demonstration, and the rest of the speed review. Only the public release is started.
+versions, a public release, a demonstration, and the rest of the speed review. Only the freeze and the public release are started.
 
 ## Still to decide
 
 - Signing key for updates, and the entry on the update server
-- When to [freeze interface version 1](docs/decisions/2026-12-17-interface-version-1.md): after the Velocity9x trial
 - Whether to contact the smp.vxd and Glidulator authors, due for review now that Phase 0 is done
 - Final name

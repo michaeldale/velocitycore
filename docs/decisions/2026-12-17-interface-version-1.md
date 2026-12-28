@@ -1,6 +1,6 @@
 # A program built for interface version 1 keeps working with later drivers, and with none
 
-Status: accepted. Version 1 is not frozen yet.
+Status: accepted. Version 1 was [frozen](2026-12-29-interface-version-1-frozen.md) on 29 Dec 2026, as 0.1.0 has it.
 Date: 2026-12-17
 
 ## Context

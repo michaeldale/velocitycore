@@ -1,6 +1,6 @@
 # Velocity9x's trial findings: a wait that gives the hyperthread back, write-combined memory on a worker, and opening without the module
 
-Status: accepted. `vcWaitFor` and `vcOpenEx` are new in version 1, which is not frozen yet.
+Status: accepted. `vcWaitFor` and `vcOpenEx` are new in version 1, which was [frozen](2026-12-29-interface-version-1-frozen.md) with them on 29 Dec 2026.
 Date: 2026-12-18
 
 ## Context

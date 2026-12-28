@@ -5,14 +5,21 @@ All notable VelocityCore changes are recorded here, newest first. Versions are
 being worked on, and the top entry here must match it. Builds also carry a build
 ID, so a tested file can be traced to its source.
 
-Before 1.0.0, the programming interface may change in any minor version.
+Interface version 1 is frozen as 0.1.0 has it. Later versions can add to it, but do not change it.
 
 Each user-visible change says what was tested and on which machine, or says that
 it was not tested.
 
 ## 0.1.1 - not yet released
 
-No changes yet.
+- **The programming interface is frozen** as 0.1.0 published it. A program or driver built for 0.1.0 works with
+  this version, and nothing in this version changes the interface. The build now checks every call as well as the
+  numbers, and the test programs of 0.1.0 passed with this driver in QEMU.
+  [Record](docs/decisions/2026-12-29-interface-version-1-frozen.md)
+- The driver leaves the cores alone when [w9xSMP](https://github.com/VasilijP/w9xSMP) has them, and the panel says
+  so. Before, the first program to use VelocityCore would have reset cores that w9xSMP was using. Use only one of
+  the two in a Windows session. Tested in QEMU on Windows 98 SE with a made-up copy of w9xSMP's memory block, not
+  with w9xSMP itself, and not on a real computer.
 
 ## 0.1.0 - 2026-12-27
 

@@ -163,6 +163,9 @@ if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
 Build-Program "test_rules" "nt" $work @("tests\host\test_rules.c", "src\common\rules.c")
 & (Join-Path $work "test_rules.EXE")
 if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
+Build-Program "test_w9xsmp" "nt" $work @("tests\host\test_w9xsmp.c", "src\common\w9xsmp.c")
+& (Join-Path $work "test_w9xsmp.EXE")
+if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
 
 Set-Content -LiteralPath (Join-Path $work "VCBUILD.INC") -Encoding Ascii -Value @(
     "VELCORE_VERSION equ $(($number.Major -shl 16) + ($number.Minor -shl 8) + $number.Build)"
@@ -175,11 +178,17 @@ if ($buildText.Length -lt 63) { $textLines += "    db $(63 - $buildText.Length) 
 Set-Content -LiteralPath (Join-Path $work "VCBTEXT.INC") -Encoding Ascii -Value $textLines
 Set-Content -LiteralPath (Join-Path $work "blobs.h") -Encoding Ascii -Value (@(Convert-Blob "start16") + @(Convert-Blob "worker32"))
 $driverObjects = "src\vxd\cores.c", "src\vxd\space.c", "src\vxd\jobs.c", "src\common\select.c", "src\common\topology.c",
-    "src\common\rules.c" | ForEach-Object { Build-DriverC $_ }
+    "src\common\rules.c", "src\common\w9xsmp.c" | ForEach-Object { Build-DriverC $_ }
 Build-Driver "VELCORE" "src\vxd\velcore.asm" $driverObjects
 $testObject = Build-DriverC "tools\diag\vctestd.c"
 Build-Driver "VCTESTD" "tools\diag\vctestd.asm" @($testObject)
 Build-Vxd "VCSURVEY" "tools\diag\vcsurvey.asm"
+# For run-w9xsmp.ps1 only, so it stays out of the package.
+Invoke-Tool "Assembling VCBLOCK" "$watcom\binnt64\wasm.exe" @("-zq", "-wx", "-fo=$(Join-Path $work 'vcblock.obj')",
+    (Join-Path $repoRoot "tools\diag\vcblock.asm"))
+Set-Content -LiteralPath (Join-Path $work "vcblock.lnk") -Encoding Ascii -Value @(
+    "format dos com", "name VCBLOCK.COM", "file vcblock.obj", "option quiet")
+Invoke-Tool "Linking VCBLOCK" "$watcom\binnt64\wlink.exe" @("@vcblock.lnk")
 # nt_win: no console window, which some display drivers handle badly. VCSTAT
 # prints, so it is a console program.
 Build-Program "VCSURVEY" "nt_win" $Output @("tools\diag\vcsurvey.c", "src\common\topology.c")

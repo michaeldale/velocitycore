@@ -17,6 +17,7 @@ Date: YYYY-MM-DD
 ## Consequences
 ```
 
+- [2026-12-29 Interface version 1 is frozen as 0.1.0 published it](2026-12-29-interface-version-1-frozen.md)
 - [2026-12-18 VelocityCore is licensed under MIT](2026-12-18-mit-licence.md)
 - [2026-12-18 What Glidulator does for speed that VelocityCore does not](2026-12-18-glidulator-performance-review.md)
 - [2026-12-18 Velocity9x's trial findings: a wait that gives the hyperthread back,

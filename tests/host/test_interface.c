@@ -2,12 +2,46 @@
  * The numbers of interface version 1. velcore.lib is inside programs that will
  * not be rebuilt, so when a check here fails, the change is wrong, not the
  * check. New fields go at the end, and get checks of their own.
- * Until version 1 is frozen (see velcore.h) a change is allowed, on purpose.
+ * Version 1 is frozen as 0.1.0 had it
+ * (docs/decisions/2026-12-29-interface-version-1-frozen.md).
  */
 #include <stddef.h>
 #include <stdio.h>
 
 #include "velocitycore/driver.h"
+#include "velocitycore/phase1.h"
+
+/* The calls, written out again: this does not compile if one has changed. */
+VC_CLIENT *__cdecl vcOpen(vc_u32);
+VC_CLIENT *__cdecl vcOpenEx(vc_u32, vc_u32);
+void __cdecl vcClose(VC_CLIENT *);
+int __cdecl vcGetInfo(VC_CLIENT *, VC_INFO *);
+const char *__cdecl vcReason(vc_u32);
+int __cdecl vcHas(VC_CLIENT *, vc_u32);
+void *__cdecl vcAlloc(VC_CLIENT *, vc_u32);
+void *__cdecl vcAllocEx(VC_CLIENT *, vc_u32, vc_u32, vc_u32 *);
+int __cdecl vcFree(VC_CLIENT *, void *);
+int __cdecl vcRegister(VC_CLIENT *, void *, vc_u32);
+int __cdecl vcUnregister(VC_CLIENT *, void *);
+int __cdecl vcMemoryTypesChanged(VC_CLIENT *);
+vc_u32 __cdecl vcSubmit(VC_CLIENT *, VC_JOB *);
+vc_u32 __cdecl vcWait(VC_CLIENT *, VC_JOB *, vc_u32);
+vc_u32 __cdecl vcCancel(VC_CLIENT *, VC_JOB *);
+vc_u32 __cdecl vcParallelFor(VC_CLIENT *, void(__cdecl *)(void *, vc_u32), void *, vc_u32,
+                             vc_u32, void(__cdecl *)(void *, vc_u32));
+VC_THREAD *__cdecl vcThreadStart(VC_CLIENT *, void(__cdecl *)(VC_THREAD *, void *), void *,
+                                 vc_u32);
+void __cdecl vcThreadSignal(VC_THREAD *);
+void __cdecl vcThreadSpin(VC_THREAD *, vc_u32);
+vc_u32 __cdecl vcThreadStop(VC_THREAD *, vc_u32);
+vc_u32 __cdecl vcThreadResult(VC_THREAD *);
+int __cdecl vcThreadOnWorker(const VC_THREAD *);
+int __cdecl vcThreadWait(VC_THREAD *);
+void __cdecl vcLock(volatile vc_u32 *);
+void __cdecl vcUnlock(volatile vc_u32 *);
+vc_u32 __cdecl vcAdd(volatile vc_u32 *, vc_u32);
+void __cdecl vcRelax(void);
+int __cdecl vcWaitFor(VC_CLIENT *, const volatile vc_u32 *, vc_u32, vc_u32);
 
 static int failures;
 static int checks;
@@ -26,7 +60,7 @@ static void is(unsigned long value, unsigned long number, int line, const char *
 
 int main(void)
 {
-    IS(VC_API_VERSION >> 16, 1);
+    IS(VC_API_VERSION, 0x00010000ul);
     IS(VC_DIOC_OPEN, 32);
     IS(VC_DIOC_INFO, 33);
     IS(VC_DIOC_ALLOC, 34);
@@ -65,6 +99,45 @@ int main(void)
     IS(VC_SLOT_WAITING, 2);
     IS(VC_SLOT_RUNNING, 3);
     IS(VC_SLOT_FINISHED, 4);
+
+    IS(VC_ANY_SLOT, 0xFFFFFFFFul);
+    IS(VC_WORKER_CORE, 0);
+    IS(VC_WORKER_THREAD, 1);
+    IS(VC_WORKER_BOOT_THREAD, 2);
+    IS(VC_INFO_WORKERS, 16);
+
+    /* VC_INFO.reason. Programs may compare it, or have the texts of their library. */
+    IS(VELCORE_OK, 0);
+    IS(VELCORE_NO_CPUID, 1);
+    IS(VELCORE_ONE_CORE, 2);
+    IS(VELCORE_X2APIC, 3);
+    IS(VELCORE_NO_APIC, 4);
+    IS(VELCORE_NO_MEMORY, 5);
+    IS(VELCORE_NO_ANSWER, 6);
+    IS(VELCORE_NOT_PARKED, 7);
+    IS(VELCORE_BUSY, 8);
+    IS(VELCORE_NOT_STARTED, 9);
+    IS(VELCORE_SWITCHED_OFF, 10);
+    IS(VELCORE_OTHER_DRIVER, 11);
+    IS(VELCORE_SUSPENDED, 12);
+
+    AT(VC_FAULT_PLACE, vector, 0);
+    AT(VC_FAULT_PLACE, error, 4);
+    AT(VC_FAULT_PLACE, eip, 8);
+    AT(VC_FAULT_PLACE, address, 12);
+    IS(sizeof(VC_FAULT_PLACE), 16);
+
+    AT(VC_JOB, fn, 0);
+    AT(VC_JOB, arg, 4);
+    AT(VC_JOB, needs, 8);
+    AT(VC_JOB, fn_plain, 12);
+    AT(VC_JOB, limit_ms, 16);
+    AT(VC_JOB, result, 20);
+    AT(VC_JOB, worker, 24);
+    AT(VC_JOB, cycles, 28);
+    AT(VC_JOB, fault, 32);
+    AT(VC_JOB, slot, 48);
+    IS(sizeof(VC_JOB), 52); /* it has no size field, so it cannot grow either */
 
     AT(struct vc_slot, state, 0);
     AT(struct vc_slot, result, 4);

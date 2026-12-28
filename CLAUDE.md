@@ -33,6 +33,10 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
 - `./scripts/run-qemu-matrix.ps1 -Jobs` does the same for jobs and core threads. Run it
   after changing the driver, the workers or `src/lib`. `run-jobs.ps1` runs them in a guest
   that is already up.
+- `./scripts/run-qemu-matrix.ps1 -Jobs -Released` runs the published test programs of 0.1.0
+  with the new driver. Run it after changing the driver.
+- `./scripts/run-w9xsmp.ps1` tests in QEMU that the driver leaves the cores alone while a
+  made-up w9xSMP block is in DOS memory. Run it after changing how cores are started.
 - `check-driver.ps1` is called by the run scripts and stops them when the guest has another
   driver loaded than the build to test. Install the build with `VCSETUP /driver` and restart
   the guest, or remove the driver.
@@ -81,6 +85,9 @@ and their speed figures do not count. Name the VM or machine every time.
   between the driver and its clients.
 - Every shared structure starts with its size. Changing one is an interface change
   and needs a new API version.
+- Interface version 1 is frozen as 0.1.0 has it
+  (`docs/decisions/2026-12-29-interface-version-1-frozen.md`). Only add to it, by the rules
+  in `driver.h`. If `tests/host/test_interface.c` fails, the change is wrong, not the test.
 - Everything not exported is `static`.
 - Public names start `vc` or `VC_`. Internal driver names start `velcore_`.
 - Put decisions in plain C that can be tested on the host: table parsing, core

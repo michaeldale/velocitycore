@@ -5,8 +5,9 @@ leave idle. It covers building with the library, the two ways to hand work over,
 shipping. The header [`include/velocitycore/velcore.h`](../include/velocitycore/velcore.h) is the reference for
 each call; this page says how they fit together.
 
-**The interface is version 1 and not frozen yet.** Calls may still change before it is frozen. A program
-built against version 1 will keep working with every later driver, and with no driver at all.
+**The interface is version 1, and it is frozen** as 0.1.0 published it
+([record](decisions/2026-12-29-interface-version-1-frozen.md)). It can grow, but nothing in it changes or goes away. A
+program built against version 1 will keep working with every later driver, and with no driver at all.
 
 VelocityCore is under the [MIT licence](../LICENSE): use it in any program or driver, open or closed, and ship
 the driver with it, as long as the licence notice goes along.

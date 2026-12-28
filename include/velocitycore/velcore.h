@@ -23,7 +23,7 @@
  * Compatibility. A program built with version 1 works with every later driver,
  * and with none: then everything runs on the normal processor. A later driver
  * adds features; ask for them with vcHas, not by the driver's version.
- * NOT FROZEN YET: version 1 can still change until Velocity9x has tried it.
+ * Version 1 is frozen as 0.1.0 published it: nothing in it changes or goes away.
  */
 
 #include "velocitycore/types.h"

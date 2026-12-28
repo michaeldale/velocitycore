@@ -6,8 +6,8 @@
 /*
  * How velcore.lib and other VxDs talk to VELCORE.VXD. Programs use velcore.h.
  *
- * velcore.lib is inside programs that will not be rebuilt, so once version 1 is
- * frozen nothing here may move, change its meaning or go away. To add:
+ * velcore.lib is inside programs that will not be rebuilt. Version 1 is frozen as
+ * 0.1.0 published it: nothing here may move, change its meaning or go away. To add:
  *   - a new field goes at the end of its structure. Each starts with its size.
  *     The driver takes shorter ones and treats what is missing as zero. Longer
  *     ones are taken if what it does not know is zero, and refused if not.
