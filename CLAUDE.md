@@ -37,6 +37,8 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
   with the new driver. Run it after changing the driver.
 - `./scripts/run-w9xsmp.ps1` tests in QEMU that the driver leaves the cores alone while a
   made-up w9xSMP block is in DOS memory. Run it after changing how cores are started.
+- `./scripts/run-samples.ps1` runs the small samples in QEMU with and without the driver and
+  compares what they make. Run it after changing `samples` or `src/lib`.
 - `check-driver.ps1` is called by the run scripts and stops them when the guest has another
   driver loaded than the build to test. Install the build with `VCSETUP /driver` and restart
   the guest, or remove the driver.

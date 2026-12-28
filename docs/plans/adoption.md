@@ -1,6 +1,6 @@
 # Making VelocityCore useful to other people
 
-Status: in progress. Recommended 18 Dec 2026, added at Michael's request; item 2 is done and item 8 is started.
+Status: in progress. Recommended 18 Dec 2026, added at Michael's request; items 2, 3 and 10 are done and item 8 is started.
 
 The driver works on two real machines and has a guide and an MIT licence. What stands between it and other
 projects using it is below, most useful first. Each item says what done looks like. Items that touch other people
@@ -37,6 +37,12 @@ People will not build on something marked "may change".
 - Done when: `velcore.h` no longer says "not frozen", and the old-build gate runs.
 
 ## 3. Small samples to copy from
+
+**Done 29 Dec 2026:** `samples/blur.c`, `samples/mixer.c`, and `samples/drvjob.asm` with a program to load it.
+`build.ps1` builds them and `scripts/run-samples.ps1` runs them in QEMU with the driver, then without it, and compares
+what they make. In both cases the files are the same, byte for byte, also with the driver on the Atom netbook, and
+without it on the i5-4570 and, for the two programs, on Windows 11. The sources are not in the zip for testers. What
+was asked for:
 
 Next to `samples/vcdemo.c`, each a single file that builds with the command in the
 [integration guide](../integration.md):
@@ -99,6 +105,10 @@ A short video or write-up: `VCDEMO` on the netbook and the i5-4570 with the pane
 to busy. Needs Michael's go-ahead, since it is posting about the project.
 
 ## 10. The rest of the speed review
+
+**Done 29 Dec 2026** for the first point, which helps much on the i5-4570. The second made no difference and was not kept,
+and the third is not worth its risk so far. See item 2 of the [w9xSMP review plan](w9xsmp-review-improvements.md). What
+was asked for:
 
 From the [Glidulator review](../decisions/2026-12-18-glidulator-performance-review.md), no interface change needed:
 

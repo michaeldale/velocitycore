@@ -14,12 +14,15 @@
  * awake) and with 150,000 cycles of the caller's own work between them (the
  * worker has gone to sleep).
  *
- *   VCBENCH [/log FILE] [/pieces N] [/gap CYCLES] [/halt | /fresh]
+ *   VCBENCH [/log FILE] [/pieces N] [/gap CYCLES] [/halt | /fresh] [/share] [/load]
  *   /gap    the caller's work between pieces in the second pair of runs
  *   /spin   vcThreadSpin for the core thread, in microseconds
  *   /halt   restarts the cores sleeping with HLT and not MWAIT, if no other
  *           program uses them, so that vcThreadSignal has to call the driver
  *   /fresh  stops them first, so that they start as usual
+ *   /share  measures sharing instead: vcParallelFor with pieces of several
+ *           sizes, and two core threads at once. See `share`
+ *   /load   use the VELCORE.VXD beside the program if none is installed
  * Writes VCBENCH.TXT beside the program unless /log is given. A window
  * program, because a console window can upset some display drivers.
  */
@@ -61,6 +64,7 @@ struct sums {
 
 static FILE *out;
 static VC_CLIENT *vc;
+static VC_INFO info;
 static struct bench *b;
 static volatile vc_u32 sink;
 static vc_u32 gap_cycles = 150000ul;
@@ -195,6 +199,25 @@ static void show(const char *name, const struct sums *s)
     fflush(out);
 }
 
+/* As in VCTEST: loaded only while this runs, and not over an installed one. */
+static void load_driver(void)
+{
+    char path[MAX_PATH + 24] = "\\\\.\\";
+    HANDLE installed = CreateFile("\\\\.\\VELCORE", 0, 0, NULL, 0, 0, NULL);
+
+    if (installed != INVALID_HANDLE_VALUE) {
+        CloseHandle(installed);
+        fprintf(out, "the driver was loaded already\n");
+        return;
+    }
+    GetModuleFileName(NULL, path + 4, MAX_PATH);
+    strcpy(strrchr(path, '\\') + 1, "VELCORE.VXD");
+    /* Left open: Windows closes it, and so unloads the driver, when this ends. */
+    installed = CreateFile(path, 0, 0, NULL, 0, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    fprintf(out, "the driver beside the program: %s\n",
+            installed != INVALID_HANDLE_VALUE ? "loaded" : "NOT loaded");
+}
+
 /* Stops the cores, and starts them sleeping with HLT if asked. Only possible
  * with no client. Without HLT the first client starts them as usual. */
 static int restart(int halt)
@@ -223,17 +246,172 @@ static int restart(int halt)
     return ok;
 }
 
+/* ---- /share: what it costs to divide work ---- */
+
+#define PIECES_MOST 20000
+#define REPEATS 101
+
+struct loop {
+    vc_u32 steps;     /* of each piece */
+    vc_u32 slow_from; /* these pieces take 20 times as long */
+    vc_u32 slow_to;
+};
+static struct loop loop;
+static vc_u32 results[PIECES_MOST];
+static vc_u32 expected[PIECES_MOST];
+
+/* Runs on every core. */
+static void __cdecl piece(void *arg, vc_u32 index)
+{
+    const struct loop *l = (const struct loop *)arg;
+    vc_u32 steps = index >= l->slow_from && index < l->slow_to ? l->steps * 20 : l->steps;
+    vc_u32 x = index;
+
+    while (steps--) {
+        x = x * 69069ul + 1;
+    }
+    results[index] = x;
+}
+
+/* A thread that answers each signal at once. Its words have their own lines, so
+ * that what is measured is the library's part. */
+struct echo {
+    volatile vc_u32 ready;
+    vc_u32 pad1[31];
+    volatile vc_u32 done;
+    vc_u32 pad2[31];
+};
+static struct echo echo[2];
+
+static void __cdecl echo_thread(VC_THREAD *self, void *arg)
+{
+    struct echo *e = (struct echo *)arg;
+
+    while (vcThreadWait(self)) {
+        e->done = e->ready;
+    }
+}
+
+static int by_size(const void *a, const void *b)
+{
+    vc_u32 x = *(const vc_u32 *)a;
+    vc_u32 y = *(const vc_u32 *)b;
+
+    return x < y ? -1 : x > y;
+}
+
+static void share_loop(const char *name, vc_u32 count, vc_u32 steps, int uneven)
+{
+    static vc_u32 took[REPEATS];
+    vc_u32 alone = 0xFFFFFFFFul;
+    vc_u32 i;
+    vc_u32 r;
+    vc_u32 wrong = 0;
+
+    loop.steps = steps;
+    loop.slow_from = uneven ? count / 2 : count;
+    loop.slow_to = uneven ? count / 2 + count / 32 : count;
+    for (r = 0; r < 5; r++) {
+        vc_u32 began = cycles();
+
+        for (i = 0; i < count; i++) {
+            piece(&loop, i);
+        }
+        began = cycles() - began;
+        alone = began < alone ? began : alone;
+    }
+    memcpy(expected, results, count * sizeof results[0]);
+    for (r = 0; r < REPEATS; r++) {
+        vc_u32 began;
+
+        memset(results, 0, count * sizeof results[0]);
+        began = cycles();
+        if (vcParallelFor(vc, piece, &loop, count, 0, 0) != VC_DONE) {
+            wrong++;
+        }
+        took[r] = cycles() - began;
+        wrong += memcmp(expected, results, count * sizeof results[0]) != 0;
+    }
+    qsort(took, REPEATS, sizeof took[0], by_size);
+    fprintf(out, "  %-22s %6lu x %5lu steps: alone %9lu, shared: least %9lu, middle %9lu,"
+                 " 9 of 10 under %9lu%s\n",
+            name, count, steps, alone, took[0], took[REPEATS / 2], took[REPEATS * 9 / 10],
+            wrong ? ", WRONG RESULTS" : "");
+    fflush(out);
+}
+
+static void share_threads(vc_u32 rounds)
+{
+    VC_THREAD *thread[2];
+    vc_u32 began;
+    vc_u32 r;
+    vc_u32 i;
+
+    if (info.workers < 3) { /* one is kept for jobs */
+        fprintf(out, "  two core threads: needs three workers\n");
+        return;
+    }
+    for (i = 0; i < 2; i++) {
+        thread[i] = vcThreadStart(vc, echo_thread, &echo[i], 0);
+        if (!thread[i] || !vcThreadOnWorker(thread[i])) {
+            fprintf(out, "  two core threads: not started\n");
+            return;
+        }
+    }
+    began = cycles();
+    for (r = 1; r <= rounds; r++) {
+        for (i = 0; i < 2; i++) {
+            echo[i].ready = r;
+            vcThreadSignal(thread[i]);
+        }
+        for (i = 0; i < 2; i++) {
+            if (!vcWaitFor(vc, &echo[i].done, r, LIMIT_MS)) {
+                fprintf(out, "  two core threads: LATE in round %lu\n", r);
+                r = rounds;
+                break;
+            }
+        }
+    }
+    fprintf(out, "  two core threads answering at once: %lu cycles a round, of %lu\n",
+            (cycles() - began) / rounds, rounds);
+    vcThreadStop(thread[0], 2000);
+    vcThreadStop(thread[1], 2000);
+}
+
+/* Each line twice, in turn, to see how much it varies. */
+static void share(void)
+{
+    int r;
+
+    fprintf(out, "cycles for a whole vcParallelFor, %d of each:\n", REPEATS);
+    for (r = 0; r < 2; r++) {
+        share_loop("tiny pieces", 20000, 5, 0);
+        share_loop("small pieces", 10000, 50, 0);
+        share_loop("pixels", 2000, 500, 0);
+        share_loop("rows", 240, 5000, 0);
+        share_loop("few pieces", 16, 50000ul, 0);
+        share_loop("uneven small pieces", 10000, 50, 1);
+        share_loop("uneven rows", 240, 5000, 1);
+        /* A whole screen, where the last run of rows decides when it ends. */
+        share_loop("screen", 768, 5000, 0);
+        share_loop("uneven screen", 768, 5000, 1);
+        share_loop("uneven large screen", 1200, 10000, 1);
+        share_threads(100000ul);
+    }
+}
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show_how)
 {
     static const char *const kinds[] = { "core", "hyperthread", "core 0's hyperthread" };
     char path[MAX_PATH] = "";
     vc_u32 pieces = 20000;
-    VC_INFO info;
     VC_THREAD *thread;
     struct sums s;
     vc_u32 i;
     vc_u32 here;
     int halt = 0;
+    int sharing = 0;
+    int loading = 0;
     char name[64];
     char *word;
 
@@ -253,6 +431,10 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show_ho
             halt = 2;
         } else if (stricmp(word, "/fresh") == 0) {
             halt = 1;
+        } else if (stricmp(word, "/share") == 0) {
+            sharing = 1;
+        } else if (stricmp(word, "/load") == 0) {
+            loading = 1;
         }
     }
     if (!path[0]) {
@@ -262,6 +444,9 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show_ho
     out = fopen(path, "w");
     if (!out) {
         return 2;
+    }
+    if (loading) {
+        load_driver();
     }
     if (halt) {
         fprintf(out, "cores %s: %s\n", halt == 2 ? "restarted with HLT" : "stopped",
@@ -280,6 +465,13 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show_ho
             vcHas(vc, VC_FEATURE_WAIT_FOR) ? "can give the core up" : "spins");
     for (i = 0; i < info.workers; i++) {
         fprintf(out, "  worker %lu: %s\n", i, kinds[info.worker[i].kind % 3]);
+    }
+    if (sharing) {
+        share();
+        vcClose(vc);
+        fprintf(out, "end\n");
+        fclose(out);
+        return 0;
     }
     b = (struct bench *)vcAlloc(vc, sizeof *b);
     if (!b) {

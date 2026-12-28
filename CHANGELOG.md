@@ -12,7 +12,14 @@ it was not tested.
 
 ## 0.1.2 - not yet released
 
-No changes yet.
+- `vcParallelFor` shares loops of many small pieces much more cheaply: on the i5-4570, a loop of tiny pieces takes a
+  ninth of the time and one of small pieces a third. Loops of large pieces, and the netbook, are as before. Only the
+  library changed, so a program gets this when it is linked again. Full test passed in QEMU, on the i5-4570 and on the
+  Atom N280 netbook. [Record](docs/decisions/2026-12-18-glidulator-performance-review.md)
+- `VCBENCH /share` times shared loops, and `/load` uses the driver beside it when none is installed.
+- Three small samples to start from, in `samples/`: an image filter, a sound mixer, and a driver that runs a job. They
+  give the same result with and without VelocityCore. Tested on Windows 98 SE in QEMU and on the
+  netbook with the driver, and on the i5-4570 without it.
 
 ## 0.1.1 - 2026-12-29
 

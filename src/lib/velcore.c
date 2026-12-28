@@ -38,14 +38,20 @@ struct VC_THREAD {
     volatile LONG finished;
 };
 
-/* One vcParallelFor. In memory the workers reach. */
+/* One vcParallelFor. In memory the workers reach. Every core writes `next` and
+ * reads the others for each piece, so `next` has a cache line to itself. */
 struct parallel {
-    volatile vc_u32 used;
     volatile vc_u32 next;
+    vc_u32 pad1[15];
+    volatile vc_u32 used;
     vc_u32 count;
+    vc_u32 run; /* indexes a core takes at once; see plan_runs */
     void *arg;
     VC_PARALLEL_FUNCTION fn;
+    vc_u32 pad2[11];
 };
+#define RUN_MOST 16ul
+#define RUN_SHARE 64ul
 
 struct shared { /* after the slots, in the same page */
     struct parallel parallel[4];
@@ -72,6 +78,8 @@ struct VC_CLIENT {
 
 static void __cdecl job_code(void *arg);
 static void __cdecl thread_code(void *arg);
+static void plan_runs(struct parallel *p, vc_u32 count, vc_u32 drawers);
+static void take_runs(struct parallel *p, VC_PARALLEL_FUNCTION fn);
 
 extern vc_u32 add_locked(volatile vc_u32 *at, vc_u32 value);
 #pragma aux add_locked = ".486" "lock xadd [ecx], eax" parm [ecx] [eax] value [eax];
@@ -740,8 +748,7 @@ vc_u32 __cdecl vcParallelFor(VC_CLIENT *client, VC_PARALLEL_FUNCTION fn, void *a
         }
     }
     if (p) {
-        p->next = 0;
-        p->count = count;
+        plan_runs(p, count, client->workers + 1);
         p->arg = arg;
         p->fn = fn;
         while (jobs < client->workers && jobs < VC_INFO_WORKERS && jobs + 1 < count) {
@@ -762,8 +769,8 @@ vc_u32 __cdecl vcParallelFor(VC_CLIENT *client, VC_PARALLEL_FUNCTION fn, void *a
         }
         return here ? VC_DONE : VC_UNSUPPORTED;
     }
-    while (here && (i = add_locked(&p->next, 1)) < count) {
-        here(arg, i);
+    if (here) {
+        take_runs(p, here);
     }
     for (i = 0; i < jobs; i++) {
         vc_u32 ask_to[2];
@@ -928,14 +935,48 @@ vc_u32 __cdecl vcThreadStop(VC_THREAD *thread, vc_u32 timeout_ms)
 
 /* ---- code that runs on workers as well ---- */
 
+/*
+ * Each time a core takes work it costs a locked add on a line that all cores
+ * write, which shows when the pieces are small. So a long loop is shared out in
+ * runs of indexes. How long the pieces take is not known. A run is therefore at
+ * most a 64th of one core's fair share, so that no core is left with a long tail,
+ * and at most 16, so that a few slow pieces beside each other do not all land on
+ * one core. A tail costs more than its own time: vcWait soon sleeps, and Windows 98
+ * wakes it about 5 ms later. With an 8th for a share, 240 uneven rows took nine
+ * times as long (i5-4570, docs/decisions/2026-12-18-glidulator-performance-review.md).
+ * A loop of few pieces goes one at a time. `drawers`: the cores that may share it,
+ * this one too.
+ */
+static void plan_runs(struct parallel *p, vc_u32 count, vc_u32 drawers)
+{
+    vc_u32 run = count / (RUN_SHARE * drawers);
+
+    p->next = 0;
+    p->count = count;
+    p->run = run > RUN_MOST ? RUN_MOST : run ? run : 1;
+}
+
+/* Runs pieces until none are left. The last run is cut at the end. */
+static void take_runs(struct parallel *p, VC_PARALLEL_FUNCTION fn)
+{
+    vc_u32 count = p->count;
+    vc_u32 run = p->run;
+    vc_u32 at;
+
+    while ((at = add_locked(&p->next, run)) < count) {
+        vc_u32 left = count - at < run ? count - at : run;
+
+        for (; left; left--) {
+            fn(p->arg, at++);
+        }
+    }
+}
+
 static void __cdecl job_code(void *arg)
 {
     struct parallel *p = (struct parallel *)arg;
-    vc_u32 i;
 
-    while ((i = add_locked(&p->next, 1)) < p->count) {
-        p->fn(p->arg, i);
-    }
+    take_runs(p, p->fn);
 }
 
 static void __cdecl thread_code(void *arg)

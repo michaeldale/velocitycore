@@ -1,6 +1,6 @@
 # Improvements from the w9xSMP review
 
-Status: in progress. Written 28 Dec 2026 at Michael's request. Item 1 is built and passed in QEMU; the rest is not started.
+Status: in progress. Written 28 Dec 2026 at Michael's request. Item 1 is built and passed in QEMU, item 2 is done but for its last part, and the rest is not started.
 
 w9xSMP (Peter Truchly, https://github.com/VasilijP/w9xSMP, read at `b697804`, 24 Dec 2026) starts the spare cores
 from DOS, before Windows, and draws three Need for Speed games on them through its own `GLIDE2X.DLL`. This plan
@@ -82,6 +82,12 @@ memory the driver answers `VELCORE_OTHER_DRIVER` and sends no IPI. A test with t
 in, which has not been tried.
 
 ## 2. Cheaper job sharing
+
+**Done 29 Dec 2026, but for the page table reload.** `next` has its own cache line and indexes are taken in runs. On the
+i5-4570, loops of small pieces take a third of the time and loops of tiny ones a ninth; the netbook gains nothing. The
+padded thread records made no difference and were left out. The reload stays as it is: nothing measured here shows that it
+costs enough to risk a stale entry. [Measurements](../decisions/2026-12-18-glidulator-performance-review.md), findings 3
+and 4. What was planned:
 
 Item 10 of the [adoption plan](adoption.md), from the
 [Glidulator review](../decisions/2026-12-18-glidulator-performance-review.md). w9xSMP agrees with it in part: its tile

@@ -43,8 +43,15 @@ on a worker. The library itself needs only KERNEL32.
 wcl386 -bt=nt -l=nt_win -s -i=path\to\include yourprogram.c velcore.lib
 ```
 
-[`samples/vcdemo.c`](../samples/vcdemo.c) is a complete program to start from. Read `draw_rows`, then
-`draw_with_jobs` and `draw_with_threads`.
+The samples to start from, each small enough to read in one go. They give the same result with and without the
+driver:
+
+| Sample | Shows |
+|---|---|
+| [`samples/blur.c`](../samples/blur.c) | An image filter: a loop shared with `vcParallelFor`. The shortest way |
+| [`samples/mixer.c`](../samples/mixer.c) | A sound mixer on a core thread, with `vcWaitFor` and `vcThreadSpin` |
+| [`samples/drvjob.asm`](../samples/drvjob.asm) | A minimal VxD that runs a job, with [a program](../samples/drvjob.c) to load it |
+| [`samples/vcdemo.c`](../samples/vcdemo.c) | A window that draws with one core, jobs and core threads. Read `draw_rows`, then `draw_with_jobs` and `draw_with_threads` |
 
 ## The rules for code on another core
 
@@ -117,6 +124,9 @@ static void __cdecl shade_row(void *arg, vc_u32 row) { /* ... */ }
 
 vcParallelFor(vc, shade_row, image, height, 0, 0);
 ```
+
+Make each index a piece of a few hundred cycles or more, such as a row of a picture. In a loop with many indexes each
+core takes up to 16 at a time, so neighbouring indexes often run on the same core.
 
 Each job and each `vcParallelFor` calls the driver, which costs several microseconds. For work that comes many
 times a frame, use a core thread.
@@ -232,8 +242,8 @@ A VxD finds VelocityCore with `Get_DDB` by the name `VELCORE `; `DDB_Reference_D
 (`struct vc_driver_table` in [`driver.h`](../include/velocitycore/driver.h)). Its jobs run in ring 0 under the same
 rules, and it registers its own code and data. A callback tells it, on the normal processor, up to 20 ms after a
 job has ended; a driver that cannot wait that long looks at the job's slot itself. All calls but submit, wake and
-cancel may block, so call them from a thread. [`tools/diag/vctestd.c`](../tools/diag/vctestd.c) is a complete
-example.
+cancel may block, so call them from a thread. [`samples/drvjob.asm`](../samples/drvjob.asm) is the smallest example,
+and [`tools/diag/vctestd.c`](../tools/diag/vctestd.c) a fuller one, in C.
 
 A display driver should read the README's [section for display drivers](../README.md#for-display-drivers): one
 client per process, write-combined memory and `vcMemoryTypesChanged`.
@@ -254,6 +264,7 @@ client per process, write-combined memory and `vcMemoryTypesChanged`.
 
 - `VCTEST` tests the driver and library on a machine: jobs, core threads, faults, memory, memory types.
 - `VCBENCH` times a hand-over to a core thread, with the options of `vcThreadSpin` and `vcWaitFor`.
+  `VCBENCH /share` times shared loops with pieces of several sizes.
 - `VCDEMO /check` draws the same pictures with one core, jobs and core threads, and compares them byte for byte.
 - Compare your own results with the normal processor's, byte for byte, before you trust a speed figure. Virtual
   machines hide timing faults, and their speed figures say little; measure on real machines.

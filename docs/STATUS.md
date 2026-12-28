@@ -4,6 +4,12 @@ Status: open, last updated 2026-12-29
 
 ## Verified
 
+- **The library's cheaper sharing of loops** (0.1.2, not yet released): full test passed on 2026-12-29 on the i5-4570
+  (5,976 checks), on the Atom netbook with the installed 0.1.0 driver (5,963) and in QEMU in seven processor layouts. On
+  the i5-4570 loops of small pieces take a third of the time.
+  [Record](decisions/2026-12-18-glidulator-performance-review.md), finding 3
+- **The three small samples** give the same results with and without the driver in QEMU (`run-samples.ps1`), and on the
+  netbook with it.
 - **The driver of the 0.1.1 release** (build e89d1dbe) passed `-Cores` and `-Jobs` in QEMU on 2026-12-29 in seven
   processor layouts, confirmed as the loaded driver before each run. So did the published test programs of 0.1.0
   with it (`-Jobs -Released`), which shows that the

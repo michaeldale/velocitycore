@@ -74,8 +74,8 @@ The load can also be shown beside the clock (enlarged here):
 ## Using it
 
 [docs/integration.md](docs/integration.md) is the guide for programs and drivers: building with the library,
-jobs and core threads, memory, failures, and shipping the driver with your product. Start from the sample,
-[samples/vcdemo.c](samples/vcdemo.c).
+jobs and core threads, memory, failures, and shipping the driver with your product. Start from the
+[samples](samples): an image filter, a sound mixer, a minimal driver, and the demo.
 
 ## For display drivers
 

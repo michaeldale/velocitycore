@@ -1,6 +1,6 @@
 # What Glidulator does for speed that VelocityCore does not
 
-Status: in progress. Finding 1 done and measured on the netbook and the i5-4570; 2 to 4 open; 5 and 6 are for programs.
+Status: in progress. Findings 1 and 3 done, 4 measured and not needed, all on the netbook and the i5-4570; 2 open; 5 and 6 are for programs.
 Date: 2026-12-18
 
 ## Context
@@ -126,6 +126,33 @@ bands of four, and found a 2 to 7% gain from letting workers skip triangles outs
 **Proposal:** take indexes in runs, for example `count / (8 * drawers)`, at least one. Same calls, same result, so
 no interface change. Measure on the i5-4570 with small items.
 
+**Done 29 Dec 2026** (`plan_runs` and `take_runs`, `src/lib/velcore.c`). A run is a 64th of one core's fair share, at
+least 1 and at most 16, and `next` has a cache line to itself. `VCBENCH /share` timed whole loops with each version of
+the library in turn, 101 of each loop. Middle values, thousands of cycles:
+
+| Loop | i5-4570, one core | 4 cores, before | after | Netbook, one core | with its hyperthread, before | after |
+|---|---|---|---|---|---|---|
+| 20,000 tiny pieces (20 cycles) | 433 | 2,119 | 227 | 1,160 | 1,146 | 1,197 |
+| 10,000 small pieces (140) | 1,394 | 1,243 | 417 | 4,368 | 2,784 | 2,739 |
+| The same, some of them slow | 2,511 | 1,525 | 697 | 6,744 | 4,083 | 4,091 |
+| 2,000 pieces (1,800) | 3,673 | 1,045 | 952 | 8,072 | 4,661 | 4,657 |
+| 240 rows (19,000) | 4,506 | 1,163 | 1,163 | 9,619 | 5,484 | 5,476 |
+| 768 rows, a screen | 14,421 | 3,662 | 3,642 | 30,859 | 17,583 | 17,705 |
+
+- On four real cores, tiny pieces were five times slower shared than on one core. Now they are twice as fast. Pieces of
+  many thousand cycles gain nothing, as expected. On the netbook, whose two threads share one cache, the change is
+  between 2% faster and 4% slower; the 4% is on the tiny pieces.
+- Whole screens of 768 and 1,200 rows with some slow rows differ by 1% or less on both machines.
+- **The cache line alone** made the small loops 5 to 7% faster on the i5-4570. With the runs it still makes tiny pieces
+  13% faster (226 against 260), and changes nothing else.
+- **Longer runs are harmful.** With an 8th for a share in place of a 64th, 240 uneven rows took 15.9 million cycles
+  on the i5-4570, not 1.8 million: twice as long as on one core. The caller ran out of work while another core still
+  had a long run, and `vcWait` looks for 2,000 PAUSEs, then gives way, then sleeps. `Sleep(1)` takes about 5 ms on
+  Windows 98. So the end of a loop must stay short, more than its own length suggests. The proposal above,
+  `count / (8 * drawers)`, was that version.
+- Working out the run anew at each take, shorter towards the end, was tried first. The division made tiny pieces slower
+  on the netbook.
+
 ### 4. Core threads' records share cache lines
 
 `struct VC_THREAD` is 40 bytes and lies in an array in the shared page. A worker writes its `seen` field at every
@@ -134,6 +161,10 @@ wake, so two core threads on two cores write the same line. Glidulator pads each
 
 **Proposal:** pad `VC_THREAD` to 64 bytes. It is private to the library and the page has room (16 threads, 1 KB of
 the 2 KB scratch area). No interface change. The gain is probably small; not measured.
+
+**Measured 29 Dec 2026, and not kept.** On the i5-4570, two core threads that answered at the same time took 621 to
+1,210 cycles a round without the padding and 641 to 778 with it, with no steady difference. The netbook has one worker,
+so it cannot show this.
 
 ### 5. The caller should work while it waits
 

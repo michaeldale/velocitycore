@@ -112,7 +112,7 @@ function Build-Driver([string]$Name, [string]$Source, [string[]]$Objects) {
     [IO.File]::WriteAllBytes($file, $bytes)
 }
 
-function Build-Vxd([string]$Name, [string]$Source) {
+function Build-Vxd([string]$Name, [string]$Source, [string]$Folder = $Output) {
     $object = Join-Path $work "$Name.obj"
     $definition = Join-Path $work "$Name.def"
     Set-Content -LiteralPath $definition -Encoding Ascii -Value @(
@@ -129,7 +129,7 @@ function Build-Vxd([string]$Name, [string]$Source) {
     )
     Invoke-Tool "Linking $Name" $linker @(
         "/NOLOGO", "/VXD", "/NOD", $object, "/IGNORE:4078", "/IGNORE:4039",
-        "/OUT:$(Join-Path $Output "$Name.VXD")", "/MAP:$(Join-Path $work "$Name.map")", "/DEF:$definition",
+        "/OUT:$(Join-Path $Folder "$Name.VXD")", "/MAP:$(Join-Path $work "$Name.map")", "/DEF:$definition",
         "/IMPLIB:$(Join-Path $work "$Name.lib")"
     )
 }
@@ -165,6 +165,9 @@ Build-Program "test_rules" "nt" $work @("tests\host\test_rules.c", "src\common\r
 if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
 Build-Program "test_w9xsmp" "nt" $work @("tests\host\test_w9xsmp.c", "src\common\w9xsmp.c")
 & (Join-Path $work "test_w9xsmp.EXE")
+if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
+Build-Program "test_share" "nt" $work @("tests\host\test_share.c") @("-s")
+& (Join-Path $work "test_share.EXE")
 if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
 
 Set-Content -LiteralPath (Join-Path $work "VCBUILD.INC") -Encoding Ascii -Value @(
@@ -204,6 +207,13 @@ Invoke-Tool "Making velcore.lib" "$watcom\binnt64\wlib.exe" @("-q", "-n", "-b", 
 Build-Program "VCTEST" "nt" $Output @("tools\diag\vctest.c") @("-s") $library
 Build-Program "VCBENCH" "nt_win" $Output @("tools\diag\vcbench.c") @("-s", "-ox") $library
 Build-Program "VCDEMO" "nt_win" $Output @("samples\vcdemo.c") @("-s", "-ox") $library "logo\icon.rc"
+# The small samples. run-samples.ps1 runs them; the package for testers has only VCDEMO.
+$samples = Join-Path $repoRoot "build\samples"
+New-Item -ItemType Directory -Force -Path $samples | Out-Null
+Build-Program "BLUR" "nt" $samples @("samples\blur.c") @("-s", "-ox") $library
+Build-Program "MIXER" "nt" $samples @("samples\mixer.c") @("-s", "-ox") $library
+Build-Program "DRVJOB" "nt" $samples @("samples\drvjob.c")
+Build-Vxd "DRVJOB" "samples\drvjob.asm" $samples
 Build-Program "VCPANEL" "nt_win" $Output @("tools\panel\vcpanel.c") -Resource "tools\panel\vcpanel.rc"
 Build-Program "VCSTAT" "nt" $Output @("tools\diag\vcstat.c")
 Build-Program "VCPERIOD" "nt_win" $Output @("tools\diag\vcperiod.c") @("-s") "winmm.lib"
