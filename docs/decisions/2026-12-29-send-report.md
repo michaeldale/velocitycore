@@ -37,8 +37,10 @@ save `VCREPORT.TXT` and open an issue on GitHub with it. The update server alrea
 - **What a report has in it** was read for one from the i5-4570: hardware, versions and test results, and no names, paths or
   network addresses.
 
+- **From a real computer to the real server**, with Michael's OK: the HP t630 with build dbf41787 sent one from the panel's
+  button. The server kept it byte for byte as V9X-RYYF12, a test report that can be deleted. The server finds the version
+  and hardware in Velocity9x's files only, so its list shows neither for a report from here.
+
 ## Not tested
 
-- The real server. Its rules were read in its source and `REPORT-SUBMISSION.md`. A test makes a real report there, to be
-  deleted afterwards, and needs Michael's OK.
-- A real computer, a modem, and Windows other than 98 SE.
+- A modem, and Windows other than 98 SE.
