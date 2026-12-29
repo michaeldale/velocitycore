@@ -227,10 +227,56 @@ static void test_choose(void)
     CHECK(w.count == 1 && w.apic_id[0] == 4);
 }
 
+/* HP t630, AMD GX-420GI: CPUID says 0, the APIC and both tables say 16
+ * (docs/issues/2026-12-29-core-0-taken-for-a-worker-on-amd.md). */
+static void test_own_id(void)
+{
+    struct vc_cpu_list list;
+    struct vc_cpuid c;
+    struct vc_choice w;
+    int i;
+
+    memset(&c, 0, sizeof c);
+    c.vendor[0] = 0x68747541ul;
+    c.vendor[1] = 0x69746E65ul;
+    c.vendor[2] = 0x444D4163ul;
+    c.max_leaf = 13;
+    c.leaf1[0] = 0x00660F01ul;
+    c.leaf1[1] = 0x00040800ul;
+    c.leaf1[2] = 0x76D8320Bul;
+    c.leaf1[3] = 0x178BFBFFul;
+    c.amd_max_leaf = 0x8000001Eul;
+    c.amd_leaf1e_ebx = 0x100;
+    fill(&list, 4);
+    for (i = 0; i < 4; i++) {
+        list.apic_id[i] = (vc_u8)(16 + i);
+    }
+    CHECK(vc_own_apic_id(&list, 16, c.leaf1[1] >> 24) == 16);
+    vc_choose_workers(&list, VC_SOURCE_ACPI, &c, vc_own_apic_id(&list, 16, 0), VC_POLICY_CORES,
+                      16, &w);
+    CHECK(w.count == 3 && w.apic_id[0] == 17 && w.apic_id[1] == 18 && w.apic_id[2] == 19);
+    CHECK(w.left_out == 0);
+
+    /* With CPUID's, core 0 itself is chosen, so the driver must notice first. */
+    vc_choose_workers(&list, VC_SOURCE_ACPI, &c, 0, VC_POLICY_CORES, 16, &w);
+    CHECK(w.count == 4 && w.apic_id[0] == 16);
+    CHECK(!vc_lists_processor(&list, 0) && vc_lists_processor(&list, 16));
+    list.flags[0] = 0;
+    CHECK(!vc_lists_processor(&list, 16));
+
+    fill(&list, 4);
+    CHECK(vc_own_apic_id(&list, 0, 0) == 0);
+    CHECK(vc_own_apic_id(&list, 2, 0) == 2);  /* both listed: the APIC's */
+    CHECK(vc_own_apic_id(&list, 9, 1) == 1);  /* only CPUID's is listed */
+    CHECK(vc_own_apic_id(&list, 9, 8) == 9);  /* neither: the driver refuses */
+    CHECK(!vc_lists_processor(&list, 9));
+}
+
 int main(void)
 {
     test_find();
     test_choose();
+    test_own_id();
     printf("select: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

@@ -25,6 +25,8 @@ Filed: YYYY-MM-DD. Found in: <version and build ID>, <VM or machine>.
 
 ## Closed
 
+- [2026-12-29 On some computers the driver would have reset the core Windows runs on](2026-12-29-core-0-taken-for-a-worker-on-amd.md). Found on an AMD
+  GX-420GI before it happened. 0.1.0 and 0.1.1 have it.
 - [2026-12-27 The guest tests passed while an older driver was
   loaded](2026-12-27-tests-passed-with-older-driver.md). The run scripts now refuse another build.
 - [2026-12-19 3DMark03 stops at "Timer hardware not found" when Windows has no 1 ms timer periods

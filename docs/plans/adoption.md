@@ -75,7 +75,7 @@ People like to find their own processor in a list, and the hardware gate needs t
 
 Open questions anyone deciding to install it will ask (see [STATUS](../STATUS.md)):
 
-- AMD, starting with the FX-6300;
+- AMD: the GX-420GI in an HP t630 [passed](../decisions/2026-12-29-hp-t630-first-amd.md), next the FX-6300;
 - a processor with several cores and hyperthreads, such as the i3-540;
 - a real sleep and resume;
 - turbo: does a core that stays awake slow core 0 where turbo is in use?

@@ -17,6 +17,7 @@
 #define PING_WAIT_US 100000ul
 #define SLOWEST_CLOCK 6000ul /* cycles in a microsecond, if it cannot be measured */
 
+#define APIC_ID 0x20
 #define APIC_VERSION 0x30
 #define APIC_COMMAND_LOW 0x300
 #define APIC_COMMAND_HIGH 0x310
@@ -185,6 +186,7 @@ static vc_u32 open_apic(void)
     vc_u32 now[2];
     vc_u32 flags;
     vc_u32 version;
+    vc_u32 id;
 
     read_msr(0x1B, apic_base);
     if (apic_base[0] & 0x400ul) {
@@ -204,6 +206,7 @@ static vc_u32 open_apic(void)
     }
     read_msr(0x1B, now);
     version = apic[APIC_VERSION / 4];
+    id = apic[APIC_ID / 4] >> 24;
     if (!report.apic_was_on) {
         write_msr(0x1B, apic_base[0], apic_base[1]);
     }
@@ -213,6 +216,7 @@ static vc_u32 open_apic(void)
     if (!(now[0] & 0x800ul) || (version & 0xF0ul) != 0x10ul) {
         return VELCORE_NO_APIC;
     }
+    report.boot_apic_id = vc_own_apic_id(&processors, id, processor.leaf1[1] >> 24);
     return VELCORE_OK;
 }
 
@@ -270,8 +274,13 @@ static vc_u32 discover(void)
         cpuid(0x8000001Eul, 0, r);
         processor.amd_leaf1e_ebx = r[1];
     }
-    report.boot_apic_id = processor.leaf1[1] >> 24;
     table_source = vc_find_processors(read_physical, &processors);
+    /* CPUID's is a first guess. Before any core is started open_apic corrects it, and
+     * here already if the APIC is on, so that the panel counts the cores right. */
+    report.boot_apic_id = processor.leaf1[1] >> 24;
+    if (processor.leaf1[3] & 0x200ul) { /* CPUID says so only while it is on */
+        open_apic();
+    }
 
     /* HLT, then a jump back to it, somewhere in the BIOS. */
     rom = (vc_u8 *)velcore_map_physical(0xF0000ul, 0x10000ul);
@@ -689,15 +698,25 @@ static vc_u32 start_cores(const struct velcore_start_request *request)
     }
     vc_choose_workers(&processors, table_source, &processor, report.boot_apic_id,
                       request->policy, request->limit, &choice);
+    if (choice.count != 0) { /* a computer with one core is left alone */
+        result = open_apic();
+        if (result != VELCORE_OK) {
+            return result;
+        }
+        /* Every core but this one is sent INIT, so it must be known which this one is
+         * (docs/issues/2026-12-29-core-0-taken-for-a-worker-on-amd.md). */
+        if (choice.source != VC_SOURCE_PROBE &&
+            !vc_lists_processor(&processors, report.boot_apic_id)) {
+            return VELCORE_NO_APIC;
+        }
+        vc_choose_workers(&processors, table_source, &processor, report.boot_apic_id,
+                          request->policy, request->limit, &choice);
+    }
     report.source = choice.source;
     report.left_out = choice.left_out;
     report.count = 0;
     if (choice.count == 0) {
         return VELCORE_ONE_CORE;
-    }
-    result = open_apic();
-    if (result != VELCORE_OK) {
-        return result;
     }
     /* A block kept from a stop that failed is never reused. */
     if (!prepare_memory(choice.count)) {

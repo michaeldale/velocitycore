@@ -17,6 +17,7 @@ Date: YYYY-MM-DD
 ## Consequences
 ```
 
+- [2026-12-29 It works on the first AMD computer, an HP t630: four cores draw 3.9 times as fast](2026-12-29-hp-t630-first-amd.md)
 - [2026-12-29 The panel can check for updates, and installs only what is signed](2026-12-29-update-check.md)
 - [2026-12-29 Interface version 1 is frozen as 0.1.0 published it](2026-12-29-interface-version-1-frozen.md)
 - [2026-12-18 VelocityCore is licensed under MIT](2026-12-18-mit-licence.md)

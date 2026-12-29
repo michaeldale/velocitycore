@@ -18,14 +18,14 @@ itself stays on its one core and is not changed.
 help to draw the picture. Taken in a QEMU virtual machine with four cores, so its speed says nothing about a
 real computer.*
 
-## Current version: 0.1.2, in development. The download is 0.1.1, a pre-release for testing
+## Current version: 0.1.2, a pre-release for testing
 
 **This is experimental. It can lock up Windows.** Use it only on a computer whose
 contents you can lose, or make a backup first.
 
 - **Tested on little.** It runs jobs on the other cores under Windows 98 SE in virtual
-  machines (QEMU and VMware) and on two real computers, an Intel Core i5-4570 and an Atom
-  N280 netbook. AMD processors, sleep on a real computer, KernelEx, and other versions of
+  machines (QEMU and VMware) and on three real computers: an Intel Core i5-4570, an Atom
+  N280 netbook and an HP t630 with an AMD GX-420GI. Sleep on a real computer, KernelEx, and other versions of
   Windows are not tested.
 - **The interface is frozen.** A program built for version 1, as 0.1.0 has it, keeps
   working with later drivers. [Record](docs/decisions/2026-12-29-interface-version-1-frozen.md)
@@ -33,7 +33,9 @@ contents you can lose, or make a backup first.
   session. If w9xSMP has taken the cores, VelocityCore leaves them alone and runs
   programs' work on core 0.
 - **Download:** the zip on the [releases page](https://github.com/michaeldale/velocitycore/releases) has the driver,
-  setup, panel, demo and tests. Read its `README.TXT` first. It is not signed. The library for
+  setup, panel, demo and tests. Read its `README.TXT` first. The panel can check for
+  updates. Do not use 0.1.0 or 0.1.1: on some computers they can lock up Windows
+  ([why](docs/issues/2026-12-29-core-0-taken-for-a-worker-on-amd.md)). The library for
   programs is not in it: build that from the source, with Open Watcom and the Windows 98 DDK,
   using `./scripts/build.ps1`.
 - **Reports are welcome**, good or bad, as [issues](https://github.com/michaeldale/velocitycore/issues).

@@ -8,11 +8,11 @@ existing programs or games faster.
 PLEASE READ FIRST
 
   This is a test version for Windows 98 Second Edition. So far it has run in
-  virtual machines and on two real computers (Intel Core i5-4570, Atom N280). On
-  another it can lock up Windows.
+  virtual machines and on three real computers (Intel Core i5-4570, Atom N280,
+  AMD GX-420GI). On another it can lock up Windows.
   Use a computer whose contents you can lose, or make a backup first.
 
-  Not tested: AMD processors, KernelEx, and sleep on a real computer.
+  Not tested: KernelEx, and sleep on a real computer.
 
   Do not use it together with GLSMP.VXD (Glidulator), smp.vxd, APEMU or
   w9xSMP. If one of them has the cores, VelocityCore leaves them alone.

@@ -4,6 +4,12 @@ Status: open, last updated 2026-12-29
 
 ## Verified
 
+- **On an HP t630 (AMD GX-420GI)**, the third real machine and the first from AMD: full test passed (5,976 checks), also
+  with the programs of 0.1.0, 1,000 start cycles with each way to sleep, install, restart and removal. Pictures are
+  drawn 3.9 times as fast on four cores. [Record](decisions/2026-12-29-hp-t630-first-amd.md)
+- **The driver knows core 0 by its APIC, not by CPUID**, which are not the same on the t630. The older driver would have
+  reset core 0 there. The fixed one passed `-Cores`, `-Jobs`, `-Jobs -Released` and `run-w9xsmp.ps1` in QEMU in seven
+  layouts, and a start and the quick test on the i5-4570. Not run on the netbook. [Issue](issues/2026-12-29-core-0-taken-for-a-worker-on-amd.md)
 - **The panel's update check** (0.1.2, not yet released): in QEMU on Windows 98 SE, against a made-up server, it refused
   releases that were changed, cut short, unsigned or not newer, and installed a good one (`run-update.ps1`, 21 checks). It is
   not in use yet: the key is made and the real server answers `VCUPDATE.EXE` in QEMU, but no signed release is published.
@@ -27,7 +33,7 @@ Status: open, last updated 2026-12-29
   before. A first run that day did not count: the guest had an older driver installed, and the tests use an
   installed driver before the one beside them. Not run on a real machine; earlier builds were.
 
-On Windows 98 SE, 2026-12-17. Two real machines so far, the i5-4570 and the Atom netbook. The rest is
+On Windows 98 SE, 2026-12-17, on two real machines, the i5-4570 and the Atom netbook. The rest is
 from VMs.
 
 - **On the i5-4570**, a core thread fed every 47 us stays awake and starts 2,000 cycles sooner (5% of the
@@ -68,7 +74,7 @@ from VMs.
   [Record](decisions/2026-12-17-phase0-install.md)
 - Glidulator's driver starts extra cores and runs jobs on them in QEMU and VMware.
   [Record](decisions/2026-12-17-phase0-cores-in-vms.md)
-- The CPU table and topology code passes 64 host checks, the queue and memory rules 82,
+- The CPU table and topology code passes 75 host checks, the queue and memory rules 82,
   the calls and numbers of the interface 132, the search for w9xSMP's block 35, and the survey tool reads the
   ACPI and MP tables correctly in both VMs.
 
@@ -93,13 +99,13 @@ From reading their source and documents on 2026-12-17:
 | Does looking slow core 0 through turbo? Not seen on the i5-4570, whose turbo under Windows 98 is not known. [Review of Glidulator](decisions/2026-12-18-glidulator-performance-review.md) has three more findings. | A machine with turbo known on |
 | Does `vcWaitFor` help Velocity9x's own build, which a spin slowed by 28%? | Velocity9x trial |
 | Does the Velocity9x trial pass with the [deadlock](issues/2026-12-17-first-use-deadlock.md) fixed? | Velocity9x trial |
-| Does it all hold with KernelEx installed? | Next: 0.1.1 is public without it, and says so |
+| Does it all hold with KernelEx installed? | Next: 0.1.2 is public without it, and says so |
 | A MinGW version of the library | Before release |
 | Can a driver hear of a finished job sooner than 20 ms? | When a driver needs it |
-| Do MWAIT and the BIOS parking loop work on other machines? Yes on the i5-4570. | Hardware gate |
+| Do MWAIT and the BIOS parking loop work on other machines? Yes on the i5-4570 and the t630. | Hardware gate |
 | Does 98 SE keep SSE state on core 0 across thread switches? | Hardware gate |
 | Costs on other machines. i5-4570: a job 7 to 9 us, a core thread 5 us. | Hardware gate |
 | Do sleeping cores slow core 0 where memory or the shared cache is the limit? | Hardware gate |
-| Does it work on AMD? | Hardware gate |
+| Does it work on other AMD processors? Yes on a GX-420GI. | Hardware gate |
 | Is there a real gain in Velocity9x's software Direct3D? | Phase 4 |
 | Is the Atom's hyperthread worth using in a real program? Yes in `VCDEMO`. | Phase 5 |

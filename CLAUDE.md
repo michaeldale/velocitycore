@@ -8,8 +8,8 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
 
 ## Current limits
 
-- **VMs, the i5-4570 and the Atom netbook only.** Michael allowed those two on
-  17 Dec 2026. Do not run anything from this project on another real machine until he
+- **VMs, the i5-4570, the Atom netbook and the HP t630 only.** Michael allowed the first two on
+  17 Dec 2026 and the t630 on 29 Dec 2026. Restart the t630 with the agent's `reset`, not `reboot`. Do not run anything from this project on another real machine until he
   says so. A fault here
   can lock the machine hard.
 - **Ground-up code.** Do not copy code from Glidulator (GPL), smp.vxd (MIT), Linux

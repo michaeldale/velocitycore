@@ -20,6 +20,24 @@ static vc_u32 enabled_count(const struct vc_cpu_list *list)
     return count;
 }
 
+int vc_lists_processor(const struct vc_cpu_list *list, vc_u32 apic_id)
+{
+    vc_u32 i;
+
+    for (i = 0; i < list->count; i++) {
+        if ((list->flags[i] & VC_CPU_ENABLED) && list->apic_id[i] == apic_id) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+vc_u32 vc_own_apic_id(const struct vc_cpu_list *list, vc_u32 from_apic, vc_u32 from_cpuid)
+{
+    return !vc_lists_processor(list, from_apic) && vc_lists_processor(list, from_cpuid)
+               ? from_cpuid : from_apic;
+}
+
 typedef vc_u32 (*find_fn)(const vc_u8 *memory, vc_u32 bytes);
 
 /* Looks for a structure between two physical addresses. */

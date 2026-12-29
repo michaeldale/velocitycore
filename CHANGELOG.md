@@ -10,12 +10,20 @@ Interface version 1 is frozen as 0.1.0 has it. Later versions can add to it, but
 Each user-visible change says what was tested and on which machine, or says that
 it was not tested.
 
-## 0.1.2 - not yet released
+## 0.1.2 - 2026-12-29
 
+A pre-release for testing. Not tested: KernelEx, sleep on a real computer, and any Windows other than 98 SE.
+
+- **Fixed: on some computers the driver would have reset the core Windows runs on**, when the first program used it. It
+  took that core's number from CPUID, and a BIOS can change it. Found on an HP t630 (AMD GX-420GI) before it
+  could happen there. 0.1.0 and 0.1.1 have this fault, so please update.
+  [Record](docs/issues/2026-12-29-core-0-taken-for-a-worker-on-amd.md)
+- **Tested on an AMD computer for the first time**, the same HP t630. Everything passed, and the demo draws 3.9 times as
+  fast on four cores. [Record](docs/decisions/2026-12-29-hp-t630-first-amd.md)
 - **Check for updates**, a new button in the panel. It asks michaeldale.com.au for a newer version when you press it,
   never by itself, and sends only the version you have. A new version is installed only if its signature is right.
-  Tested on Windows 98 SE in QEMU against a made-up server. The real one answers it, but has no release to offer yet.
-  Not tested on a real computer.
+  Installing an update was tested on Windows 98 SE in QEMU against a made-up server. The real server was reached from
+  QEMU and from a real computer. 0.1.1 and older do not have the button: run the new `VCSETUP.EXE` once.
   [Record](docs/decisions/2026-12-29-update-check.md)
 - The zip is now called `VelocityCore-<version>-win32.zip`, as the update server needs.
 - `vcParallelFor` shares loops of many small pieces much more cheaply: on the i5-4570, a loop of tiny pieces takes a

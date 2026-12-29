@@ -38,6 +38,17 @@ struct vc_choice {
     vc_u8 kind[VC_MAX_WORKERS];
 };
 
+/* Whether the list has this processor, enabled. */
+int vc_lists_processor(const struct vc_cpu_list *list, vc_u32 apic_id);
+
+/*
+ * The APIC ID of the processor that runs this. CPUID gives the one it had at reset,
+ * and the BIOS may have changed it since: an AMD GX-420GI says 0 there and is 16 in
+ * its APIC and in both tables. Interrupts go by the APIC's, so that one counts,
+ * unless only CPUID's is in the list.
+ */
+vc_u32 vc_own_apic_id(const struct vc_cpu_list *list, vc_u32 from_apic, vc_u32 from_cpuid);
+
 /*
  * Chooses workers, best first. If the list holds only one enabled processor
  * but CPUID says the package has more, the other IDs up to that number are
