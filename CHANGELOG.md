@@ -10,7 +10,10 @@ Interface version 1 is frozen as 0.1.0 has it. Later versions can add to it, but
 Each user-visible change says what was tested and on which machine, or says that
 it was not tested.
 
-## 0.1.3 - not yet released
+## 0.1.3 - 2026-12-29
+
+A pre-release for testing. Not tested: KernelEx, sleep on a real computer, and any Windows other than 98 SE. The driver
+is that of 0.1.2, but for its version number.
 
 - **Send report**, a new button in the panel. It shows the whole report, asks what happened if you want to say, and sends
   it to michaeldale.com.au only when you press Send. You get a code to quote. The report has no names, files or addresses

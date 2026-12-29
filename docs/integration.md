@@ -31,8 +31,8 @@ on an Atom N280 with its hyperthread switched on.
 ## What you need
 
 - **Open Watcom or MinGW** to build. For MinGW, a 32-bit GCC (i686) that uses `MSVCRT.DLL`: Windows 98 has no UCRT.
-- `VelocityCoreSDK-<version>.zip` from the [releases page](https://github.com/michaeldale/velocitycore/releases) (from
-  0.1.3). It has this guide, the headers, the samples, the driver to ship, and the library: `velcore.lib` for Open Watcom
+- `VelocityCoreSDK-<version>.zip` from the [releases page](https://github.com/michaeldale/velocitycore/releases).
+  It has this guide, the headers, the samples, the driver to ship, and the library: `velcore.lib` for Open Watcom
   and `libvelcore.a` for MinGW. To build the libraries from the source, use
   [`scripts/build.ps1`](../scripts/build.ps1), and then [`scripts/build-mingw.ps1`](../scripts/build-mingw.ps1).
 - To use extra cores: `VELCORE.VXD` installed, and a processor with more than one core or thread. Without them the

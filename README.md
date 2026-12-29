@@ -18,7 +18,7 @@ itself stays on its one core and is not changed.
 help to draw the picture. Taken in a QEMU virtual machine with four cores, so its speed says nothing about a
 real computer.*
 
-## Current version: 0.1.3, in development. The download is 0.1.2, a pre-release for testing
+## Current version: 0.1.3, a pre-release for testing
 
 **This is experimental. It can lock up Windows.** Use it only on a computer whose
 contents you can lose, or make a backup first.
@@ -36,10 +36,9 @@ contents you can lose, or make a backup first.
   setup, panel, demo and tests. Read its `README.TXT` first. The panel can check for
   updates. Do not use 0.1.0 or 0.1.1: on some computers they can lock up Windows
   ([why](docs/issues/2026-12-29-core-0-taken-for-a-worker-on-amd.md)). For your own
-  programs there is `VelocityCoreSDK-<version>.zip` from 0.1.3 on, with the library for Open Watcom and MinGW, the
-  headers, the [guide](docs/integration.md) and samples. Until then, build the library from the source with
-  Open Watcom and the Windows 98 DDK, using `./scripts/build.ps1`.
-- **Reports are welcome**, good or bad, with "Send report" in the panel (from 0.1.3) or as [issues](https://github.com/michaeldale/velocitycore/issues).
+  programs there is `VelocityCoreSDK-<version>.zip`, with the library for Open Watcom and MinGW, the headers, the
+  [guide](docs/integration.md) and samples.
+- **Reports are welcome**, good or bad, with "Send report" in the panel or as [issues](https://github.com/michaeldale/velocitycore/issues).
 
 The design is in the [plan](docs/plans/multi-core-driver.md). See [STATUS.md](docs/STATUS.md) for what
 has been built and tested, and the [changelog](CHANGELOG.md) for changes.
