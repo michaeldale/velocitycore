@@ -18,7 +18,7 @@ itself stays on its one core and is not changed.
 help to draw the picture. Taken in a QEMU virtual machine with four cores, so its speed says nothing about a
 real computer.*
 
-## Current version: 0.1.2, a pre-release for testing
+## Current version: 0.1.3, in development. The download is 0.1.2, a pre-release for testing
 
 **This is experimental. It can lock up Windows.** Use it only on a computer whose
 contents you can lose, or make a backup first.

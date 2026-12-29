@@ -1,6 +1,8 @@
 /build/
 /tmp/
 /VelocityCore-*.zip
+/SIGNED.TXT
+/SHA256SUMS.txt
 *.err
 *.map
 *.obj

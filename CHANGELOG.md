@@ -10,6 +10,10 @@ Interface version 1 is frozen as 0.1.0 has it. Later versions can add to it, but
 Each user-visible change says what was tested and on which machine, or says that
 it was not tested.
 
+## 0.1.3 - not yet released
+
+Nothing yet.
+
 ## 0.1.2 - 2026-12-29
 
 A pre-release for testing. Not tested: KernelEx, sleep on a real computer, and any Windows other than 98 SE.

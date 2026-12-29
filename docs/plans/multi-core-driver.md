@@ -495,7 +495,7 @@ i5-4570 and FX-6300, with core 0 left unchanged.
 **Phase 3: install and manage.**
 INF, `SETUP.EXE`, `VCPANEL.EXE`, report file, upgrade and downgrade tests, on 98 SE. Me and 95 follow
 after the first release.
-*Update check, 29 Dec 2026:* [built](../decisions/2026-12-29-update-check.md), not in use until a signed release is published.
+*Update check, 29 Dec 2026:* [built](../decisions/2026-12-29-update-check.md), in use since 0.1.2.
 *Still to come:* the report button, see section 6.
 *Done when:* a tester can install, run the test, send a report and remove it without help.
 *Built, 17 Dec 2026, passed in VMs:* [record](../decisions/2026-12-17-phase3-setup-and-panel.md). No tester has tried it.

@@ -4,17 +4,20 @@ Status: open, last updated 2026-12-29
 
 ## Verified
 
+- **The driver of the 0.1.2 release** (build 84206e2d) passed `-Cores` and `-Jobs` in QEMU on 2026-12-29 in seven processor
+  layouts, confirmed as the loaded driver before each run. `4cores-acpi` was not run. On real machines the same code ran in
+  a build made just before it.
 - **On an HP t630 (AMD GX-420GI)**, the third real machine and the first from AMD: full test passed (5,976 checks), also
   with the programs of 0.1.0, 1,000 start cycles with each way to sleep, install, restart and removal. Pictures are
   drawn 3.9 times as fast on four cores. [Record](decisions/2026-12-29-hp-t630-first-amd.md)
 - **The driver knows core 0 by its APIC, not by CPUID**, which are not the same on the t630. The older driver would have
   reset core 0 there. The fixed one passed `-Cores`, `-Jobs`, `-Jobs -Released` and `run-w9xsmp.ps1` in QEMU in seven
   layouts, and a start and the quick test on the i5-4570. Not run on the netbook. [Issue](issues/2026-12-29-core-0-taken-for-a-worker-on-amd.md)
-- **The panel's update check** (0.1.2, not yet released): in QEMU on Windows 98 SE, against a made-up server, it refused
+- **The panel's update check** (since 0.1.2): in QEMU on Windows 98 SE, against a made-up server, it refused
   releases that were changed, cut short, unsigned or not newer, and installed a good one (`run-update.ps1`, 21 checks). It is
-  not in use yet: the key is made and the real server answers `VCUPDATE.EXE` in QEMU, but no signed release is published.
+  in use since 0.1.2: a build that says it is 0.1.1 updated to it from the real server in QEMU.
   [Record](decisions/2026-12-29-update-check.md)
-- **The library's cheaper sharing of loops** (0.1.2, not yet released): full test passed on 2026-12-29 on the i5-4570
+- **The library's cheaper sharing of loops** (since 0.1.2): full test passed on 2026-12-29 on the i5-4570
   (5,976 checks), on the Atom netbook with the installed 0.1.0 driver (5,963) and in QEMU in seven processor layouts. On
   the i5-4570 loops of small pieces take a third of the time.
   [Record](decisions/2026-12-18-glidulator-performance-review.md), finding 3
