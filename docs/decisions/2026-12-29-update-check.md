@@ -52,7 +52,9 @@ is longer than 2 KB, because it reads up to 4 KB into a header buffer of 2 KB. I
 
 ## Not tested
 
-- The real server: VelocityCore is not on it. A real key and a real release.
+- A release signed with the real key, and an update from the real server. *Added later on 29 Dec 2026:* the server
+  knows VelocityCore now. `VCUPDATE.EXE` with the real key, on Windows 98 SE in QEMU, reached it and was told that no
+  release is published, which is right.
 - A real computer, a modem or a proxy, Windows other than 98 SE, and Windows without Internet Explorer (Winsock was
   tried on a guest that has both).
 
@@ -60,4 +62,6 @@ is longer than 2 KB, because it reads up to 4 KB into a header buffer of 2 KB. I
 
 1. Michael makes the key and keeps it safe, and its public half goes into `release_key.h`. *Done, 29 Dec 2026.*
 2. A release is packaged, signed with `sign-release.ps1`, and put on GitHub with its `SIGNED.TXT`.
-3. VelocityCore is added to the update server, and the release is published there. This needs Michael's OK.
+3. VelocityCore is added to the update server. *Done, 29 Dec 2026, with Michael's OK.*
+4. The release is published there. This needs Michael's OK. 0.1.1 is not signed and has no update check, so the first
+   is 0.1.2.
