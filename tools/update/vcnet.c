@@ -29,6 +29,10 @@ typedef HINTERNET (WINAPI *connect_fn)(HINTERNET, LPCSTR, INTERNET_PORT, LPCSTR,
 typedef HINTERNET (WINAPI *request_fn)(HINTERNET, LPCSTR, LPCSTR, LPCSTR, LPCSTR, LPCSTR *,
                                        DWORD, DWORD);
 typedef BOOL (WINAPI *send_request_fn)(HINTERNET, LPCSTR, DWORD, LPVOID, DWORD);
+typedef BOOL (WINAPI *begin_fn)(HINTERNET, LPINTERNET_BUFFERSA, LPINTERNET_BUFFERSA, DWORD,
+                                DWORD);
+typedef BOOL (WINAPI *write_fn)(HINTERNET, LPCVOID, DWORD, LPDWORD);
+typedef BOOL (WINAPI *end_fn)(HINTERNET, LPINTERNET_BUFFERSA, DWORD, DWORD);
 typedef BOOL (WINAPI *query_fn)(HINTERNET, DWORD, LPVOID, LPDWORD, LPDWORD);
 typedef BOOL (WINAPI *read_fn)(HINTERNET, LPVOID, DWORD, LPDWORD);
 typedef BOOL (WINAPI *close_fn)(HINTERNET);
@@ -49,15 +53,23 @@ typedef int (PASCAL *ioctl_fn)(SOCKET, long, u_long *);
 int vc_net_winsock_only;
 #endif
 
-/* *reached: the request went out, so its failure is final. */
-static int get_by_wininet(const char *host, WORD port, const char *path, vc_net_sink sink,
-                          void *context, DWORD *status, BOOL *reached)
+#define BODY_TYPE "Content-Type: application/octet-stream\r\n"
+
+/* `body` is 0 for a GET. *reached: the request went out, so its failure is final. */
+static int by_wininet(const char *host, WORD port, const char *path,
+                      const struct vc_net_body *body, vc_net_sink sink, void *context,
+                      DWORD *status, BOOL *reached)
 {
     HMODULE library = LoadLibrary("WININET.DLL");
     open_fn open;
     connect_fn connect_to;
     request_fn request;
     send_request_fn send_request;
+    begin_fn begin_request;
+    write_fn write;
+    end_fn end_request;
+    INTERNET_BUFFERSA announce;
+    DWORD sent;
     query_fn query;
     read_fn read;
     close_fn close;
@@ -80,11 +92,15 @@ static int get_by_wininet(const char *host, WORD port, const char *path, vc_net_
     connect_to = (connect_fn)GetProcAddress(library, "InternetConnectA");
     request = (request_fn)GetProcAddress(library, "HttpOpenRequestA");
     send_request = (send_request_fn)GetProcAddress(library, "HttpSendRequestA");
+    begin_request = (begin_fn)GetProcAddress(library, "HttpSendRequestExA");
+    write = (write_fn)GetProcAddress(library, "InternetWriteFile");
+    end_request = (end_fn)GetProcAddress(library, "HttpEndRequestA");
     query = (query_fn)GetProcAddress(library, "HttpQueryInfoA");
     read = (read_fn)GetProcAddress(library, "InternetReadFile");
     close = (close_fn)GetProcAddress(library, "InternetCloseHandle");
     option = (option_fn)GetProcAddress(library, "InternetSetOptionA");
-    if (!open || !connect_to || !request || !send_request || !query || !read || !close) {
+    if (!open || !connect_to || !request || !send_request || !query || !read || !close ||
+        (body && (!begin_request || !write || !end_request))) { /* before Internet Explorer 4 */
         return VC_NET_NO_NETWORK;
     }
     session = open(AGENT, INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
@@ -97,10 +113,38 @@ static int get_by_wininet(const char *host, WORD port, const char *path, vc_net_
         option(session, INTERNET_OPTION_RECEIVE_TIMEOUT, &value, sizeof value);
     }
     connection = connect_to(session, host, port, NULL, NULL, INTERNET_SERVICE_HTTP, 0, 0);
-    handle = connection ? request(connection, "GET", path, "HTTP/1.0", NULL, NULL,
+    handle = connection ? request(connection, body ? "POST" : "GET", path, "HTTP/1.0", NULL, NULL,
                                   WININET_FLAGS, 0) : NULL;
-    if (!handle || !send_request(handle, NULL, 0, NULL, 0)) {
+    if (!handle) {
         goto done;
+    }
+    if (!body) {
+        if (!send_request(handle, NULL, 0, NULL, 0)) {
+            goto done;
+        }
+    } else {
+        /* The body goes in a step of its own, after the connection is there. Until it has
+         * begun nothing can have arrived, and Winsock may try. */
+        memset(&announce, 0, sizeof announce);
+        announce.dwStructSize = sizeof announce;
+        announce.lpcszHeader = BODY_TYPE;
+        announce.dwHeadersLength = sizeof BODY_TYPE - 1;
+        announce.dwBufferTotal = body->length;
+        if (!begin_request(handle, &announce, NULL, 0, 0)) {
+            goto done;
+        }
+        *reached = TRUE;
+        result = VC_NET_FAILED;
+        for (sent = 0; sent < body->length; sent += bytes) {
+            DWORD left = body->length - sent;
+
+            if (!write(handle, body->bytes + sent, left > CHUNK ? CHUNK : left, &bytes) || !bytes) {
+                goto done;
+            }
+        }
+        if (!end_request(handle, NULL, 0, 0)) {
+            goto done;
+        }
     }
     *reached = TRUE;
     result = VC_NET_FAILED;
@@ -159,8 +203,36 @@ static BOOL wait_for(select_fn select_on, SOCKET s, BOOL write)
     return select_on(0, &set, NULL, NULL, &limit) == 1;
 }
 
-static int get_by_winsock(const char *host, WORD port, const char *path, vc_net_sink sink,
-                          void *context, DWORD *status)
+/* Sends all of it. A socket that can be written to may still have no room for a whole
+ * piece, and then says WSAEWOULDBLOCK. That is no failure. */
+static BOOL send_all(select_fn select_on, sock_send_fn send_to, last_error_fn last_error, SOCKET s,
+                     const char *data, DWORD length)
+{
+    DWORD began = GetTickCount();
+
+    while (length) {
+        int sent;
+
+        if (!wait_for(select_on, s, TRUE)) {
+            return FALSE;
+        }
+        sent = send_to(s, data, length > CHUNK ? CHUNK : (int)length, 0);
+        if (sent > 0) {
+            data += sent;
+            length -= (DWORD)sent;
+            began = GetTickCount();
+        } else if (sent == 0 || last_error() != WSAEWOULDBLOCK ||
+                   GetTickCount() - began > TIMEOUT_MS) {
+            return FALSE;
+        } else {
+            Sleep(10);
+        }
+    }
+    return TRUE;
+}
+
+static int by_winsock(const char *host, WORD port, const char *path, const struct vc_net_body *body,
+                      vc_net_sink sink, void *context, DWORD *status)
 {
     HMODULE library = LoadLibrary("WSOCK32.DLL");
     startup_fn startup;
@@ -178,15 +250,14 @@ static int get_by_winsock(const char *host, WORD port, const char *path, vc_net_
     struct sockaddr_in address;
     SOCKET s;
     u_long yes = 1;
-    char text[VC_UPDATE_HOST_MAX + VC_UPDATE_PATH_MAX + 128];
+    char text[VC_UPDATE_HOST_MAX + VC_UPDATE_PATH_MAX + 200];
     char head[HEAD_MAX];
     char chunk[CHUNK];
     DWORD head_used = 0;
-    DWORD body = 0;
+    DWORD body_at = 0;
     DWORD length = VC_UPDATE_NO_LENGTH;
     DWORD received = 0;
     int text_length;
-    int sent = 0;
     int got;
     int result = VC_NET_NO_NETWORK;
 
@@ -211,8 +282,13 @@ static int get_by_winsock(const char *host, WORD port, const char *path, vc_net_
     if (strlen(host) >= VC_UPDATE_HOST_MAX || strlen(path) >= VC_UPDATE_PATH_MAX) {
         return VC_NET_FAILED;
     }
-    text_length = sprintf(text, "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: " AGENT "\r\n\r\n",
-                          path, host);
+    text_length = sprintf(text, "%s %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: " AGENT "\r\n",
+                          body ? "POST" : "GET", path, host);
+    if (body) {
+        text_length += sprintf(text + text_length, BODY_TYPE "Content-Length: %lu\r\n",
+                               body->length);
+    }
+    text_length += sprintf(text + text_length, "\r\n");
     found = by_name(host);
     if (!found || found->h_addrtype != AF_INET || found->h_length != 4) {
         return VC_NET_NO_NETWORK;
@@ -232,15 +308,10 @@ static int get_by_winsock(const char *host, WORD port, const char *path, vc_net_
         goto done;
     }
     result = VC_NET_FAILED;
-    while (sent < text_length) {
-        if (!wait_for(select_on, s, TRUE)) {
-            goto done;
-        }
-        got = send_to(s, text + sent, text_length - sent, 0);
-        if (got <= 0) {
-            goto done;
-        }
-        sent += got;
+    if (!send_all(select_on, send_to, last_error, s, text, (DWORD)text_length) ||
+        (body && !send_all(select_on, send_to, last_error, s, (const char *)body->bytes,
+                           body->length))) {
+        goto done;
     }
     for (;;) {
         char *data_at = chunk;
@@ -248,7 +319,7 @@ static int get_by_winsock(const char *host, WORD port, const char *path, vc_net_
         if (!wait_for(select_on, s, FALSE)) {
             goto done;
         }
-        if (!body) { /* the head is not complete: only what fits */
+        if (!body_at) { /* the head is not complete: only what fits */
             if (head_used == sizeof head) {
                 goto done;
             }
@@ -262,14 +333,14 @@ static int get_by_winsock(const char *host, WORD port, const char *path, vc_net_
         if (got == 0) {
             break;
         }
-        if (!body) {
+        if (!body_at) {
             head_used += (DWORD)got;
-            if (!vc_update_http_head(head, head_used, status, &body, &length)) {
-                body = 0;
+            if (!vc_update_http_head(head, head_used, status, &body_at, &length)) {
+                body_at = 0;
                 continue;
             }
-            data_at = head + body;
-            got = (int)(head_used - body);
+            data_at = head + body_at;
+            got = (int)(head_used - body_at);
         }
         if (got && !sink(context, (const BYTE *)data_at, (DWORD)got)) {
             result = VC_NET_REFUSED;
@@ -277,7 +348,7 @@ static int get_by_winsock(const char *host, WORD port, const char *path, vc_net_
         }
         received += (DWORD)got;
     }
-    if (body && (length == VC_UPDATE_NO_LENGTH || received == length)) {
+    if (body_at && (length == VC_UPDATE_NO_LENGTH || received == length)) {
         result = VC_NET_OK;
     }
 done:
@@ -285,8 +356,8 @@ done:
     return result;
 }
 
-int vc_net_get(const char *host, WORD port, const char *path, vc_net_sink sink, void *context,
-               DWORD *status)
+static int exchange(const char *host, WORD port, const char *path, const struct vc_net_body *body,
+                    vc_net_sink sink, void *context, DWORD *status)
 {
     BOOL reached = FALSE;
     int result = VC_NET_NO_NETWORK;
@@ -295,9 +366,21 @@ int vc_net_get(const char *host, WORD port, const char *path, vc_net_sink sink, 
 #ifdef VC_TEST_UPDATES
     if (!vc_net_winsock_only)
 #endif
-    result = get_by_wininet(host, port, path, sink, context, status, &reached);
+    result = by_wininet(host, port, path, body, sink, context, status, &reached);
     if (result != VC_NET_OK && !reached) {
-        result = get_by_winsock(host, port, path, sink, context, status);
+        result = by_winsock(host, port, path, body, sink, context, status);
     }
     return result;
+}
+
+int vc_net_get(const char *host, WORD port, const char *path, vc_net_sink sink, void *context,
+               DWORD *status)
+{
+    return exchange(host, port, path, NULL, sink, context, status);
+}
+
+int vc_net_post(const char *host, WORD port, const char *path, const struct vc_net_body *body,
+                vc_net_sink sink, void *context, DWORD *status)
+{
+    return exchange(host, port, path, body, sink, context, status);
 }

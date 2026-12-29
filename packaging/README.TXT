@@ -38,12 +38,16 @@ TEST
   1. In the panel, press Test. It takes about half a minute.
   2. Run VCDEMO.EXE. Press 1, 2 and 3. After 2 to 20 seconds the title shows the
      pictures drawn each second with one core, with jobs, and with core threads.
-  3. In the panel, press Save report. Open an issue at
-     https://github.com/michaeldale/velocitycore/issues
-     with VCREPORT.TXT, from C:\Program Files\VelocityCore, and tell us:
+  3. In the panel, press Send report. It shows what it will send and sends
+     nothing until you press Send there. Please write:
        - which computer or mainboard, and which processor
        - the three numbers from VCDEMO
        - anything that went wrong, and what you did just before it
+     You get a code such as V9X-4F7K2Q. If you want an answer, open an issue at
+     https://github.com/michaeldale/velocitycore/issues and quote the code.
+
+  Without a network, press Save report, and open the issue from another
+  computer with VCREPORT.TXT, from C:\Program Files\VelocityCore.
 
   The report has no names, files or addresses of yours.
 

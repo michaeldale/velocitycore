@@ -202,7 +202,7 @@ try {
     $sent = @(Get-Content -LiteralPath (Join-Path $site "requests.log") | Where-Object { $_ -match 'VCUPDATE|/check\?' } |
         Where-Object { $_ -match '/check' } | Select-Object -Unique)
     $sent | ForEach-Object { "  | $_" }
-    $only = "^/v9update/check\?app=velocitycore&version=($([regex]::Escape($old))|$([regex]::Escape($new)))&family=win32&channel=(beta|stable) \| VCUPDATE/\S+ \(Win9x\)$"
+    $only = "^GET /v9update/check\?app=velocitycore&version=($([regex]::Escape($old))|$([regex]::Escape($new)))&family=win32&channel=(beta|stable) \| VCUPDATE/\S+ \(Win9x\)$"
     Test-That ($sent.Count -and -not ($sent | Where-Object { $_ -notmatch $only })) "only the version was sent"
 } finally {
     if (-not $keep) {

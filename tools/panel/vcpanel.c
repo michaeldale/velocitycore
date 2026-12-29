@@ -39,6 +39,7 @@
 #define ID_OPEN 107
 #define ID_EXIT 108
 #define ID_UPDATE 109
+#define ID_SEND 110
 
 #define WIDTH 430
 #define LEFT 12
@@ -427,7 +428,7 @@ static void place_controls(void)
         { 201, 216, 28, 90, 16 }, { ID_THREADS, 308, 26, 108, 100 },
         { ID_APPLY, 12, 60, 90, 24 }, { ID_TEST, 110, 60, 90, 24 },
         { ID_REPORT, 208, 60, 100, 24 }, { IDCANCEL, 326, 60, 90, 24 },
-        { ID_UPDATE, 12, 90, 188, 24 }
+        { ID_UPDATE, 12, 90, 188, 24 }, { ID_SEND, 208, 90, 100, 24 }
     };
     int top = lower_part();
     RECT r;
@@ -656,7 +657,7 @@ static int save_report(void)
     }
     append(f, "VCTEST.TXT", "Last test");
     append(f, "VCSETUP.LOG", "Last setup");
-    append(f, "VCUPDATE.LOG", "Last update check");
+    append(f, "VCUPDATE.LOG", "Last update check or report sent");
     append(f, "VCSURVEY.TXT", "Processor survey");
     fclose(f);
     return 1;
@@ -742,9 +743,21 @@ static void command(int id)
         MessageBox(window, text, TITLE, saved ? MB_ICONINFORMATION : MB_ICONSTOP);
         break;
     }
-    case ID_UPDATE: { /* another program, so that this one never uses the network */
-        HANDLE update = run("VCUPDATE.EXE", "", SW_SHOWNORMAL);
+    case ID_UPDATE: /* another program, so that this one never uses the network */
+    case ID_SEND: { /* it shows the report and asks before it sends anything */
+        HANDLE update;
 
+        if (id == ID_SEND) {
+            HCURSOR old = SetCursor(LoadCursor(NULL, IDC_WAIT));
+            int saved = save_report();
+
+            SetCursor(old);
+            if (!saved) {
+                MessageBox(window, "The report could not be written.", TITLE, MB_ICONSTOP);
+                break;
+            }
+        }
+        update = run("VCUPDATE.EXE", id == ID_SEND ? "/report" : "", SW_SHOWNORMAL);
         if (update) {
             CloseHandle(update);
         } else {
@@ -875,6 +888,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show)
     add("BUTTON", "Save &report", WS_TABSTOP | BS_PUSHBUTTON, ID_REPORT);
     add("BUTTON", "Close", WS_TABSTOP | BS_PUSHBUTTON, IDCANCEL);
     add("BUTTON", "&Check for updates...", WS_TABSTOP | BS_PUSHBUTTON, ID_UPDATE);
+    add("BUTTON", "&Send report...", WS_TABSTOP | BS_PUSHBUTTON, ID_SEND);
     SendDlgItemMessage(window, ID_WORKERS, CB_ADDSTRING, 0, (LPARAM) "All");
     for (i = 1; i < 16; i++) {
         sprintf(text, "%d", i);

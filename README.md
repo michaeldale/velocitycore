@@ -39,7 +39,7 @@ contents you can lose, or make a backup first.
   programs is not in it: build that from the source, with Open Watcom and the Windows 98 DDK,
   or for MinGW as the [guide](docs/integration.md) says,
   using `./scripts/build.ps1`.
-- **Reports are welcome**, good or bad, as [issues](https://github.com/michaeldale/velocitycore/issues).
+- **Reports are welcome**, good or bad, with "Send report" in the panel (from 0.1.3) or as [issues](https://github.com/michaeldale/velocitycore/issues).
 
 The design is in the [plan](docs/plans/multi-core-driver.md). See [STATUS.md](docs/STATUS.md) for what
 has been built and tested, and the [changelog](CHANGELOG.md) for changes.

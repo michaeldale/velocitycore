@@ -1,21 +1,21 @@
 /*
  * VCUPDATE.EXE: looks for a newer VelocityCore and installs it. The panel's "Check for
- * updates" button starts it. It is the only VelocityCore program that uses the network,
+ * updates" button starts it. With /report it sends a report instead (vcreport.c). It is the only VelocityCore program that uses the network,
  * and it does so only after its own button is pressed too.
  *
- * It sends the installed version and nothing else, to one server. The connection is plain
+ * For updates it sends the installed version and nothing else, to one server. The connection is plain
  * HTTP, which anybody on the way can change, so nothing the server says counts until the
  * release file's Ed25519 signature is right for the key in release_key.h. The size and
  * SHA-256 of the package come from that signed file. The package's own VCSETUP then does
  * the update, and does not replace a newer version.
  *
- * VCUPDATE.LOG beside the program says how the last check went.
+ * VCUPDATE.LOG beside the program says how the last check, or report, went.
  *
  * A build for tests (build.ps1 -TestUpdates) trusts the public test key instead, and has:
  *   /server=<host>:<port>   another server
  *   /winsock                without WinInet
  *   /quiet                  no window and no question. Exit code: 0 no newer version,
- *                           1 failed, 2 updated, 3 updated but Windows must restart
+ *                           1 failed, 2 setup was started. With /report: 0 sent, 1 not
  */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -32,6 +32,7 @@
 #include "velocitycore/update.h"
 #include "velocitycore/zipread.h"
 #include "vcnet.h"
+#include "vcupdate.h"
 
 #define TITLE "VelocityCore update"
 #define RELEASES "https://github.com/michaeldale/velocitycore/releases"
@@ -56,9 +57,9 @@ enum { ASK, CHECKING, OFFER, LOADING, READY, ENDED }; /* what the window shows *
 static HWND window;
 static HFONT font;
 static int stage = ASK;
-static char server[VC_UPDATE_HOST_MAX] = VC_UPDATE_HOST;
-static WORD server_port = VC_UPDATE_PORT;
-static char folder[MAX_PATH];
+char vcu_server[VC_UPDATE_HOST_MAX] = VC_UPDATE_HOST;
+WORD vcu_port = VC_UPDATE_PORT;
+char vcu_folder[MAX_PATH];
 static char unpacked[MAX_PATH + 16];
 static char problem[320];  /* empty: it worked */
 static int newer;          /* the check found a newer version */
@@ -102,7 +103,7 @@ static int fetch(const char *path, void *to, DWORD room, int may_cut, DWORD *use
     m.room = room;
     m.used = 0;
     m.may_cut = may_cut;
-    result = vc_net_get(server, server_port, path, keep, &m, &status);
+    result = vc_net_get(vcu_server, vcu_port, path, keep, &m, &status);
     *used = m.used;
     return result == VC_NET_OK && status != 200 ? VC_NET_FAILED : result;
 }
@@ -152,11 +153,11 @@ static void check(void)
     if (result != VC_NET_OK) {
         sprintf(problem, result == VC_NET_NO_NETWORK
                 ? "%s could not be reached. Is this computer connected to the Internet?"
-                : "The answer from %s could not be read.", server);
+                : "The answer from %s could not be read.", vcu_server);
         return;
     }
     if (!vc_update_ini_value(reply, length, "update", "status", value, sizeof value)) {
-        sprintf(problem, "The answer from %s could not be read.", server);
+        sprintf(problem, "The answer from %s could not be read.", vcu_server);
         return;
     }
     if (strcmp(value, "current") == 0) {
@@ -341,13 +342,13 @@ static void download(void)
 
 /* ---- the end ---- */
 
-static void log_result(const char *what)
+void vcu_log(const char *what)
 {
     char path[MAX_PATH + 16];
     SYSTEMTIME now;
     FILE *f;
 
-    sprintf(path, "%s\\VCUPDATE.LOG", folder);
+    sprintf(path, "%s\\VCUPDATE.LOG", vcu_folder);
     f = fopen(path, "w");
     if (!f) {
         return;
@@ -427,7 +428,7 @@ static void begin(int next)
 
 static void fail(void)
 {
-    log_result(problem);
+    vcu_log(problem);
     stage = ASK;
     show(problem, "&Try again", 0);
 }
@@ -448,7 +449,7 @@ static void finished(void)
             fail();
             return;
         }
-        log_result(text);
+        vcu_log(text);
         CloseHandle(setup);
         DestroyWindow(window); /* setup replaces this program too */
     } else if (newer) {
@@ -456,11 +457,11 @@ static void finished(void)
                 ".\n\nIts setup closes the panel, and may ask for a restart.", release.version,
                 (release.size + 1023) / 1024);
         SetDlgItemText(window, ID_NOTES, notes[0] ? notes : "The release notes could not be read.");
-        log_result(text);
+        vcu_log(text);
         stage = OFFER;
         show(text, "&Download and install", 1);
     } else {
-        log_result("This is the newest version");
+        vcu_log("This is the newest version");
         stage = ENDED;
         show("VelocityCore " VC_VERSION_STRING " is the newest version.", NULL, 0);
     }
@@ -533,7 +534,7 @@ static int with_window(HINSTANCE instance)
     SetWindowText(add("BUTTON", 0, WS_TABSTOP | WS_VISIBLE | BS_PUSHBUTTON, IDCANCEL, 0, 24),
                   "Close");
     sprintf(text, "This asks %s whether there is a newer version. It sends the version you have, "
-            VC_VERSION_STRING ", and nothing else about you or this computer.", server);
+            VC_VERSION_STRING ", and nothing else about you or this computer.", vcu_server);
     show(text, "&Check now", 0);
     /* Twice: the first call in a program does what its starter asked for. */
     ShowWindow(window, SW_SHOWNORMAL);
@@ -562,20 +563,20 @@ static int quiet(void)
         download();
     }
     if (problem[0]) {
-        log_result(problem);
+        vcu_log(problem);
         return 1;
     }
     if (!newer) {
-        log_result("This is the newest version");
+        vcu_log("This is the newest version");
         return 0;
     }
     setup = start_setup("/install");
     if (!setup) {
-        log_result(problem);
+        vcu_log(problem);
         return 1;
     }
     CloseHandle(setup);
-    log_result("Setup was started");
+    vcu_log("Setup was started");
     return 2;
 }
 #endif
@@ -592,13 +593,16 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show_as
     only = CreateMutex(NULL, FALSE, VC_UPDATE_MUTEX);
     if (only && GetLastError() == ERROR_ALREADY_EXISTS) {
         other = FindWindow("VelocityCoreUpdate", NULL);
+        if (!other) {
+            other = FindWindow("VelocityCoreReport", NULL);
+        }
         if (other) {
             SetForegroundWindow(other);
         }
         return 1;
     }
-    GetModuleFileName(NULL, folder, sizeof folder);
-    name = strrchr(folder, '\\');
+    GetModuleFileName(NULL, vcu_folder, sizeof vcu_folder);
+    name = strrchr(vcu_folder, '\\');
     if (name) {
         *name = 0;
     }
@@ -607,16 +611,14 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE before, LPSTR line, int show_as
         char *at = strstr(line, "/server=");
         unsigned port;
 
-        if (at && sscanf(at + 8, "%63[^: ]:%u", server, &port) == 2) {
-            server_port = (WORD)port;
+        if (at && sscanf(at + 8, "%63[^: ]:%u", vcu_server, &port) == 2) {
+            vcu_port = (WORD)port;
         }
         vc_net_winsock_only = strstr(line, "/winsock") != NULL;
         if (strstr(line, "/quiet")) {
-            return quiet();
+            return strstr(line, "/report") ? vcu_report_quiet() : quiet();
         }
     }
-#else
-    line = line;
 #endif
-    return with_window(instance);
+    return strstr(line, "/report") ? vcu_report_window(instance) : with_window(instance);
 }

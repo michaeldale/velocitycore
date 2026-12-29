@@ -17,6 +17,7 @@ Date: YYYY-MM-DD
 ## Consequences
 ```
 
+- [2026-12-29 The panel can send a report, and shows all of it first](2026-12-29-send-report.md)
 - [2026-12-29 The library builds with MinGW and passes every test](2026-12-29-mingw-library.md)
 - [2026-12-29 It works on the first AMD computer, an HP t630: four cores draw 3.9 times as fast](2026-12-29-hp-t630-first-amd.md)
 - [2026-12-29 The panel can check for updates, and installs only what is signed](2026-12-29-update-check.md)

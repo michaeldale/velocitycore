@@ -14,6 +14,7 @@
 #define VC_UPDATE_HOST "michaeldale.com.au"
 #define VC_UPDATE_PORT 80u
 #define VC_UPDATE_CHECK_PATH "/v9update/check"
+#define VC_UPDATE_REPORT_PATH "/v9update/report"
 #define VC_UPDATE_APP "velocitycore"
 /* The server names a package <app>-<version>-<family>.zip. There is only one. */
 #define VC_UPDATE_FAMILY "win32"
@@ -57,6 +58,10 @@ vc_u16 vc_update_url_split(const char *url, struct vc_update_url *url_out);
 vc_u16 vc_update_http_head(const char *raw, vc_u32 length,
                              vc_u32 *status, vc_u32 *body_offset,
                              vc_u32 *content_length);
+
+/* A report code as the server gives them: V9X- and six of the digits and capital letters
+ * without I, L, O and U. */
+vc_u16 vc_update_report_code_valid(const char *code);
 
 /* A version: an optional leading v, then two or three dot-separated
  * decimal numbers, each below 65536. The patch is 0 when absent. */

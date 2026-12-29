@@ -71,7 +71,7 @@ is the first, in Phase 4.
 People like to find their own processor in a list, and the hardware gate needs the data.
 
 - Grow the panel's report into a table: processor, board, workers, `VCTEST` result, `VCDEMO` figures.
-- Depends on the update check and report button planned for Phase 3 and a public release.
+- Depends on the update check and [report button](../decisions/2026-12-29-send-report.md) of Phase 3, which are built, and a public release.
 - Done when: a page lists every machine reported, with the build it ran.
 
 ## 6. More hardware

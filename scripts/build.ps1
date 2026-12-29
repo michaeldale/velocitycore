@@ -238,7 +238,7 @@ Build-Program "VCPANEL" "nt_win" $Output @("tools\panel\vcpanel.c") -Resource "t
 # -bm: it downloads in a second thread.
 $updateOptions = @("-bm")
 if ($TestUpdates) { $updateOptions += "-dVC_TEST_UPDATES" }
-Build-Program "VCUPDATE" "nt_win" $Output (@("tools\update\vcupdate.c", "tools\update\vcnet.c") + $updateSources) `
+Build-Program "VCUPDATE" "nt_win" $Output (@("tools\update\vcupdate.c", "tools\update\vcreport.c", "tools\update\vcnet.c") + $updateSources) `
     $updateOptions -Resource "logo\icon.rc"
 # Runs on this PC only, so it stays out of the package.
 Build-Program "vcsign" "nt" $work @("tools\update\vcsign.c", "src\common\ed25519.c", "src\common\sha512.c")

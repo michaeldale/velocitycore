@@ -339,6 +339,23 @@ vc_u16 vc_update_http_head(const char *raw, vc_u32 length,
     return VC_TRUE;
 }
 
+vc_u16 vc_update_report_code_valid(const char *code)
+{
+    static const char start[] = "V9X-";
+    vc_u32 index;
+
+    for (index = 0u; index < 10u; ++index) {
+        char value = code[index];
+
+        if (index < 4u ? value != start[index]
+                       : !(vc_update_is_digit(value) || (value >= 'A' && value <= 'Z')) ||
+                             value == 'I' || value == 'L' || value == 'O' || value == 'U') {
+            return VC_FALSE;
+        }
+    }
+    return code[10] == '\0' ? VC_TRUE : VC_FALSE;
+}
+
 vc_u16 vc_update_version_parse(const char *text, vc_u32 *major,
                                  vc_u32 *minor, vc_u32 *patch)
 {

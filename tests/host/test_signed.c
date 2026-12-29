@@ -239,6 +239,10 @@ static void protocol(void)
     CHECK(!vc_update_url_split("https://a.example/", &url));
     CHECK(!vc_update_url_split("http://a.example/a b", &url));
     CHECK(!vc_update_url_split("http://a.example/a\r\nHost: b", &url));
+    CHECK(vc_update_report_code_valid("V9X-4F7K2Q") && vc_update_report_code_valid("V9X-000000"));
+    CHECK(!vc_update_report_code_valid("V9X-4F7K2") && !vc_update_report_code_valid("V9X-4F7K2QQ"));
+    CHECK(!vc_update_report_code_valid("V9X-4F7KIQ") && !vc_update_report_code_valid("V9X-4f7k2q"));
+    CHECK(!vc_update_report_code_valid("") && !vc_update_report_code_valid("V9Y-4F7K2Q"));
     CHECK(vc_update_url_encode("a b", value, sizeof value) && strcmp(value, "a%20b") == 0);
     for (i = 0; i < sizeof answer - 6; i++) {
         CHECK(!vc_update_http_head(answer, i, &status, &at, &length));
