@@ -2,8 +2,9 @@
  * The Ed25519 public key that VCUPDATE.EXE trusts for new releases. Its private half
  * signs them (scripts\sign-release.ps1) and is never in the repository.
  *
- * Empty: there is no key yet, and VCUPDATE refuses every update. Do not put a made-up
- * value here: with some of them anybody can make a signature that passes.
+ * Michael made it on 29 Dec 2026 and has the private half. If it is empty, VCUPDATE
+ * refuses every update. Do not put a made-up value here: with some of them anybody can
+ * make a signature that passes.
  *
  * A program trusts only the key it was built with. To change the key, release a version
  * with the new one that is still signed with the old one.
@@ -18,7 +19,7 @@
 #ifdef VC_TEST_UPDATES
 #define VC_RELEASE_PUBLIC_KEY_HEX VC_RELEASE_TEST_KEY_HEX
 #else
-#define VC_RELEASE_PUBLIC_KEY_HEX ""
+#define VC_RELEASE_PUBLIC_KEY_HEX "6a8dd28a41106cce7b1995e0cfc9c43b131781cfe31e9f6018a9656b2d6fb7b1"
 #endif
 
 #endif

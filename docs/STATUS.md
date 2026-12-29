@@ -6,7 +6,7 @@ Status: open, last updated 2026-12-29
 
 - **The panel's update check** (0.1.2, not yet released): in QEMU on Windows 98 SE, against a made-up server, it refused
   releases that were changed, cut short, unsigned or not newer, and installed a good one (`run-update.ps1`, 21 checks). It is
-  not in use yet: there is no release key, and VelocityCore is not on the update server.
+  not in use yet: the release key is made, but no release is signed and VelocityCore is not on the update server.
   [Record](decisions/2026-12-29-update-check.md)
 - **The library's cheaper sharing of loops** (0.1.2, not yet released): full test passed on 2026-12-29 on the i5-4570
   (5,976 checks), on the Atom netbook with the installed 0.1.0 driver (5,963) and in QEMU in seven processor layouts. On

@@ -96,8 +96,8 @@ with KernelEx.
 - *In part, 27 Dec 2026:* the repository and pre-release 0.1.0 are on [GitHub](https://github.com/michaeldale/velocitycore), at
   Michael's request, before KernelEx, AMD and sleep were tested. The zip has the driver and panel, not the library,
   and is not signed.
-- *29 Dec 2026:* the panel's update check and the signing are [built](../decisions/2026-12-29-update-check.md). They need a key and a
-  server entry.
+- *29 Dec 2026:* the panel's update check and the signing are [built](../decisions/2026-12-29-update-check.md). The key is made. They
+  need a signed release and a server entry.
 - Done when: a tagged release with the driver, panel, library, headers, guide, samples and licence can be
   downloaded and installed by someone outside.
 

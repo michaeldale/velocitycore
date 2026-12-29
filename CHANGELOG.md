@@ -14,8 +14,8 @@ it was not tested.
 
 - **Check for updates**, a new button in the panel. It asks michaeldale.com.au for a newer version when you press it,
   never by itself, and sends only the version you have. A new version is installed only if its signature is right.
-  Tested on Windows 98 SE in QEMU against a made-up server, not yet with the real one, and not on a real computer. It
-  refuses every update until the release key is made. [Record](docs/decisions/2026-12-29-update-check.md)
+  Tested on Windows 98 SE in QEMU against a made-up server, not yet with the real one, and not on a real computer.
+  [Record](docs/decisions/2026-12-29-update-check.md)
 - The zip is now called `VelocityCore-<version>-win32.zip`, as the update server needs.
 - `vcParallelFor` shares loops of many small pieces much more cheaply: on the i5-4570, a loop of tiny pieces takes a
   ninth of the time and one of small pieces a third. Loops of large pieces, and the netbook, are as before. Only the

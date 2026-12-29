@@ -12,7 +12,7 @@ tracks progress only.
 | 1 | Start, sleep and stop cores | VMs | Done 2026-12-17: [record](docs/decisions/2026-12-17-phase1-start-sleep-stop.md). |
 | 2 | Jobs, core threads, memory, faults, library, self-test | VMs | Done 2026-12-17: [record](docs/decisions/2026-12-17-phase2-jobs.md). Not run with KernelEx. No MinGW library yet. |
 | Gate | Repeat 1 and 2 on real machines and measure the cost of handing over work | Real machines, each needs Michael's OK | i5-4570 passed 2026-12-17: [record](docs/decisions/2026-12-17-first-real-machine-i5-4570.md). Netbook passed 2026-12-17: [record](docs/decisions/2026-12-17-atom-netbook-hyperthread.md). Still to do: sleep, AVX, AMD, the Pentium III. |
-| 3 | Installer, control panel, tester report | 98 SE | Built and passed in VMs 2026-12-17: [record](docs/decisions/2026-12-17-phase3-setup-and-panel.md). [Package](docs/decisions/2026-12-17-tester-package.md) ready. Not tried by a tester. Update check built 2026-12-29, waits for a key and the server entry: [record](docs/decisions/2026-12-29-update-check.md). Report button: later. |
+| 3 | Installer, control panel, tester report | 98 SE | Built and passed in VMs 2026-12-17: [record](docs/decisions/2026-12-17-phase3-setup-and-panel.md). [Package](docs/decisions/2026-12-17-tester-package.md) ready. Not tried by a tester. Update check built 2026-12-29, waits for a signed release and the server entry: [record](docs/decisions/2026-12-29-update-check.md). Report button: later. |
 | 4 | Velocity9x software Direct3D as the first client. Stop here if there is no clear gain. | Real machines | Parked until after the next Velocity9x release |
 | 5 | Hyperthreading on the Atom netbook | Real machines | It works, 1.66 times as fast in the demo. Not measured in a real program. |
 | 6 | Release with SDK and samples | | Pre-releases on GitHub, source and test zip, not signed: 0.1.0 on 2026-12-27, 0.1.1 on 2026-12-29. No SDK package yet. What it takes for others to use it: [adoption plan](docs/plans/adoption.md) |
@@ -26,6 +26,6 @@ versions, a public release, a demonstration, and the rest of the speed review. O
 
 ## Still to decide
 
-- Signing key for updates (Michael makes it with `new-signing-key.ps1`), and the entry on the update server
+- The entry on the update server (the signing key was made on 2026-12-29)
 - Whether to contact the smp.vxd and Glidulator authors, due for review now that Phase 0 is done
 - Final name

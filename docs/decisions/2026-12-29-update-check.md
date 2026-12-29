@@ -58,6 +58,6 @@ is longer than 2 KB, because it reads up to 4 KB into a header buffer of 2 KB. I
 
 ## Before it works for anybody
 
-1. Michael makes the key and keeps it safe, and its public half goes into `release_key.h`.
+1. Michael makes the key and keeps it safe, and its public half goes into `release_key.h`. *Done, 29 Dec 2026.*
 2. A release is packaged, signed with `sign-release.ps1`, and put on GitHub with its `SIGNED.TXT`.
 3. VelocityCore is added to the update server, and the release is published there. This needs Michael's OK.
