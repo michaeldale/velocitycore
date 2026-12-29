@@ -600,6 +600,53 @@ static void append(FILE *to, const char *name, const char *title)
     fclose(from);
 }
 
+/* The graphics cards that are there now: name, and PCI vendor and device. Windows lists
+ * the devices it runs under HKEY_DYN_DATA, each with its place under HKLM\Enum. Cards
+ * taken out long ago are only in the second. */
+static void write_cards(FILE *f)
+{
+    HKEY list;
+    DWORD i;
+    char name[64];
+
+    if (RegOpenKeyEx(HKEY_DYN_DATA, "Config Manager\\Enum", 0, KEY_READ, &list) != 0) {
+        return;
+    }
+    for (i = 0; RegEnumKey(list, i, name, sizeof name) == 0; i++) {
+        HKEY key;
+        char place[MAX_PATH] = "";
+        char path[MAX_PATH + 8];
+        char kind[32] = "";
+        char text[128] = "";
+        DWORD bytes = sizeof place - 1;
+
+        if (RegOpenKeyEx(list, name, 0, KEY_READ, &key) != 0) {
+            continue;
+        }
+        RegQueryValueEx(key, "HardWareKey", NULL, NULL, (BYTE *)place, &bytes);
+        RegCloseKey(key);
+        sprintf(path, "Enum\\%s", place);
+        if (!place[0] || RegOpenKeyEx(HKEY_LOCAL_MACHINE, path, 0, KEY_READ, &key) != 0) {
+            continue;
+        }
+        bytes = sizeof kind - 1;
+        RegQueryValueEx(key, "Class", NULL, NULL, (BYTE *)kind, &bytes);
+        bytes = sizeof text - 1;
+        RegQueryValueEx(key, "DeviceDesc", NULL, NULL, (BYTE *)text, &bytes);
+        RegCloseKey(key);
+        if (stricmp(kind, "Display") != 0) {
+            continue;
+        }
+        fprintf(f, "Display: %s", text[0] ? text : "no name");
+        if (strnicmp(place, "PCI\\VEN_", 8) == 0 && strlen(place) >= 21) {
+            place[21] = 0; /* PCI\VEN_xxxx&DEV_xxxx, without the slot and the maker's number */
+            fprintf(f, ", %s", strupr(place));
+        }
+        fprintf(f, "\n");
+    }
+    RegCloseKey(list);
+}
+
 static int save_report(void)
 {
     static const char *const sources[] = { "none", "ACPI table", "MP table", "trying" };
@@ -632,6 +679,7 @@ static int save_report(void)
     fprintf(f, "Windows %lu.%lu.%lu %s, %lu MB of memory\n", windows.dwMajorVersion,
             windows.dwMinorVersion, windows.dwBuildNumber & 0xFFFF, windows.szCSDVersion,
             (DWORD)memory.dwTotalPhys >> 20);
+    write_cards(f);
     if (!have_status) {
         fprintf(f, "Driver: none that answers\n");
     } else {
