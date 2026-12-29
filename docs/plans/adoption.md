@@ -100,6 +100,7 @@ with KernelEx.
   and is not signed.
 - *29 Dec 2026:* the panel's update check and the signing are [built](../decisions/2026-12-29-update-check.md). They are in
   use since 0.1.2, the first signed release.
+- *29 Dec 2026:* `package-sdk.ps1` makes a zip with the libraries, headers, guide, samples and driver, for 0.1.3.
 - Done when: a tagged release with the driver, panel, library, headers, guide, samples and licence can be
   downloaded and installed by someone outside.
 

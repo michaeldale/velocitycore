@@ -60,5 +60,5 @@ and after.
 ## Not tested
 
 - The Atom netbook, which did not answer. There the worker is a hyperthread.
-- Another GCC, or Clang. C++, and a DLL.
+- Another GCC, or Clang, and a DLL. C++ was only tried on Windows 11, without the driver (`test-sdk.ps1`).
 - Windows other than 98 SE.

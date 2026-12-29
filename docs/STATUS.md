@@ -4,8 +4,12 @@ Status: open, last updated 2026-12-29
 
 ## Verified
 
+- **The zip for programmers** (0.1.3, not yet released): `test-sdk.ps1` unpacks it outside the repository and builds the
+  samples and a C++ program with Open Watcom and with MinGW, and the driver sample with the DDK. The filter, the mixer and
+  the driver sample from both then ran on Windows 98 SE in QEMU, with the driver from the zip and without it, and made
+  the same files. `VCDEMO` was built there but not run.
 - **The panel's "Send report"** (0.1.3, not yet released): in QEMU on Windows 98 SE, against a made-up server
-  (`run-report.ps1`, 22 checks), and once from the HP t630 to the real one. [Record](decisions/2026-12-29-send-report.md)
+  (`run-report.ps1`, 23 checks), and once from the HP t630 to the real one. [Record](decisions/2026-12-29-send-report.md)
 - **The library for MinGW** (0.1.3, not yet released): `VCTEST` built with GCC 16.2 passed in QEMU in seven processor
   layouts, on the i5-4570 and on the HP t630 (5,976 checks each). Not run on the netbook. [Record](decisions/2026-12-29-mingw-library.md)
 - **The driver of the 0.1.2 release** (build 84206e2d) passed `-Cores` and `-Jobs` in QEMU on 2026-12-29 in seven processor

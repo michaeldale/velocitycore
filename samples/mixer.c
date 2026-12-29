@@ -12,8 +12,8 @@
  * end it mixes everything again here, to compare. Exit code 0: the same sound.
  * Without VelocityCore vcThreadStart gives a Windows thread that does the same.
  *
- * Build (Open Watcom), where velcore.lib is beside it:
- *   wcl386 -bt=nt -l=nt -s -i=include mixer.c velcore.lib
+ * Build: BUILDWAT.BAT with Open Watcom, BUILDGCC.BAT with MinGW, or
+ *   wcl386 -bt=nt -l=nt -s -i=..\include mixer.c ..\lib\velcore.lib
  * -s matters: a stack check does not work on another core.
  */
 #define WIN32_LEAN_AND_MEAN

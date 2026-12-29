@@ -7,13 +7,16 @@ param(
     [string]$Cpu = "core2duo",
     [string]$Smp = "4,sockets=1,cores=4,threads=1",
     [ValidateRange(1, 7)][int]$Instance = 1,
-    [switch]$MinGW # BLUR and MIXER as build-mingw.ps1 made them
+    [switch]$MinGW, # BLUR and MIXER as build-mingw.ps1 made them
+    # For test-sdk.ps1: other folders for the samples, and for the driver with its setup.
+    [string]$Samples,
+    [string]$Package
 )
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$package = Join-Path $repoRoot "build\package"
-$samples = Join-Path $repoRoot "build\samples"
+if (-not $Package) { $Package = Join-Path $repoRoot "build\package" }
+if (-not $Samples) { $Samples = Join-Path $repoRoot "build\samples" }
 $control = $env:V9X_AGENT_CTL
 if (-not $control) { $control = "C:\everything\v9x-remote-agent\scripts\v9xctl.ps1" }
 $guest = Join-Path $PSScriptRoot "qemu-guest.ps1"

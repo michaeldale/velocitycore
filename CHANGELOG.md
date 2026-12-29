@@ -14,8 +14,12 @@ it was not tested.
 
 - **Send report**, a new button in the panel. It shows the whole report, asks what happened if you want to say, and sends
   it to michaeldale.com.au only when you press Send. You get a code to quote. The report has no names, files or addresses
-  of yours. Tested on Windows 98 SE in QEMU against a made-up server, and once from the HP t630 to the real one.
+  of yours. It now names the graphics card, with its PCI ID. Tested on Windows 98 SE in QEMU against a made-up server, and once from the HP t630 to the real one.
   [Record](docs/decisions/2026-12-29-send-report.md)
+- **A zip for programmers**, `VelocityCoreSDK-<version>.zip`: the library for Open Watcom and for MinGW, the headers, the
+  guide, the samples with a batch file for each compiler, and the driver to ship with your program. You no longer have to
+  build VelocityCore to use it. The samples were built from the zip alone with both compilers and run on Windows 98 SE in
+  QEMU, with and without the driver.
 - **The library for MinGW**, `libvelcore.a`, from the same source and with the same calls. Build it with
   `scripts/build-mingw.ps1`. The full test built with GCC passed in QEMU, on the i5-4570 and on the HP t630. The Open
   Watcom library has not changed. [Record](docs/decisions/2026-12-29-mingw-library.md)

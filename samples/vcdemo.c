@@ -9,8 +9,8 @@
  * cost for each picture). There is no separate code for a machine without
  * VelocityCore: the same calls then do the work on the normal processor.
  *
- * Build (Open Watcom), where velcore.lib is beside it:
- *   wcl386 -bt=nt -l=nt_win -s -i=include vcdemo.c velcore.lib
+ * Build: BUILDWAT.BAT with Open Watcom, BUILDGCC.BAT with MinGW, or
+ *   wcl386 -bt=nt -l=nt_win -s -i=..\include vcdemo.c ..\lib\velcore.lib
  * -s matters: a stack check does not work on another core.
  */
 #define WIN32_LEAN_AND_MEAN

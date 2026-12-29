@@ -5,9 +5,10 @@
 ; and a buffer, starts the job with a callback, and sleeps until the callback.
 ; If anything on the way is missing, it calls the same function itself.
 ;
-; Build, with the Windows 98 DDK (scripts\build.ps1 has the whole of it):
+; Build, with the Windows 98 DDK, its bin and bin\win98 in PATH and inc\win98 in
+; INCLUDE:
 ;   ml -coff -DBLD_COFF -DIS_32 -W2 -c -Cx -DMASM6 -Sg drvjob.asm
-;   link /VXD /NOD drvjob.obj /DEF:drvjob.def
+;   link /VXD /NOD /IGNORE:4078 drvjob.obj /DEF:drvjob.def
 
 .386p
 

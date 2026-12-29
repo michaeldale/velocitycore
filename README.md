@@ -35,10 +35,10 @@ contents you can lose, or make a backup first.
 - **Download:** the zip on the [releases page](https://github.com/michaeldale/velocitycore/releases) has the driver,
   setup, panel, demo and tests. Read its `README.TXT` first. The panel can check for
   updates. Do not use 0.1.0 or 0.1.1: on some computers they can lock up Windows
-  ([why](docs/issues/2026-12-29-core-0-taken-for-a-worker-on-amd.md)). The library for
-  programs is not in it: build that from the source, with Open Watcom and the Windows 98 DDK,
-  or for MinGW as the [guide](docs/integration.md) says,
-  using `./scripts/build.ps1`.
+  ([why](docs/issues/2026-12-29-core-0-taken-for-a-worker-on-amd.md)). For your own
+  programs there is `VelocityCoreSDK-<version>.zip` from 0.1.3 on, with the library for Open Watcom and MinGW, the
+  headers, the [guide](docs/integration.md) and samples. Until then, build the library from the source with
+  Open Watcom and the Windows 98 DDK, using `./scripts/build.ps1`.
 - **Reports are welcome**, good or bad, with "Send report" in the panel (from 0.1.3) or as [issues](https://github.com/michaeldale/velocitycore/issues).
 
 The design is in the [plan](docs/plans/multi-core-driver.md). See [STATUS.md](docs/STATUS.md) for what

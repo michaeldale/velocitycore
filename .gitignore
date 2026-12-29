@@ -1,6 +1,7 @@
 /build/
 /tmp/
 /VelocityCore-*.zip
+/VelocityCoreSDK-*.zip
 /SIGNED.TXT
 /SHA256SUMS.txt
 *.err

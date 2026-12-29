@@ -89,7 +89,8 @@ OTHER PROGRAMS HERE
 FOR PROGRAMMERS
 
   The programming interface, version 1, is frozen as 0.1.0 had it: a program
-  built for it works with this and later drivers.
+  built for it works with this and later drivers. To write one, get
+  VelocityCoreSDK-@VERSION@.zip from the same place as this.
 
 This is unfinished work, for testing. Source and newer versions:
 https://github.com/michaeldale/velocitycore

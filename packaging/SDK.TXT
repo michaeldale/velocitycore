@@ -1,0 +1,45 @@
+VelocityCore @VERSION@ for programmers
+Build @BUILD@
+
+VelocityCore runs code you have written for it on the processor cores that
+Windows 95, 98 and Me leave idle. This has what you need to use it in a program
+or driver. To try it first, get VelocityCore-@VERSION@-win32.zip from the same
+place: it has the driver with its panel and demo.
+
+START HERE
+
+  docs\integration.md   how it works, the rules, and examples. It is plain text
+  samples\blur.c        the shortest sample
+
+  You need Open Watcom, or a 32-bit MinGW GCC (i686) that uses MSVCRT.DLL. The
+  samples build on Windows 98 or on a newer Windows. With the compiler in the
+  PATH, go to the samples folder and run
+
+     BUILDWAT    for Open Watcom
+     BUILDGCC    for MinGW
+
+  The samples give the same result with and without VelocityCore installed.
+
+WHAT IS HERE
+
+  include\velocitycore  velcore.h for programs, driver.h for drivers
+  lib\velcore.lib       the library for Open Watcom
+  lib\libvelcore.a      the library for MinGW
+  samples               an image filter, a sound mixer, a demo with a window, and
+                        a small driver. drvjob.asm needs the Windows 98 DDK
+  driver                what your setup can install: run VCSETUP /driver
+  tools                 VCTEST tests a computer, VCBENCH times it
+
+THE INTERFACE
+
+  Version 1 is frozen, as 0.1.0 had it. A program built with this library works
+  with every later driver, and without any driver.
+
+LICENCE
+
+  MIT. Use it in any program, open or closed. Put the text of LICENSE with your
+  program or its documentation.
+
+This is unfinished work. The driver can lock up Windows on a computer it does not
+get on with. Source, newer versions and questions:
+https://github.com/michaeldale/velocitycore

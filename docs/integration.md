@@ -31,9 +31,10 @@ on an Atom N280 with its hyperthread switched on.
 ## What you need
 
 - **Open Watcom or MinGW** to build. For MinGW, a 32-bit GCC (i686) that uses `MSVCRT.DLL`: Windows 98 has no UCRT.
-- From this repository: the `include/velocitycore` headers and the library, which the release zip does
-  not have: `velcore.lib` for Open Watcom, built by [`scripts/build.ps1`](../scripts/build.ps1), or `libvelcore.a` for
-  MinGW, built after it by [`scripts/build-mingw.ps1`](../scripts/build-mingw.ps1).
+- `VelocityCoreSDK-<version>.zip` from the [releases page](https://github.com/michaeldale/velocitycore/releases) (from
+  0.1.3). It has this guide, the headers, the samples, the driver to ship, and the library: `velcore.lib` for Open Watcom
+  and `libvelcore.a` for MinGW. To build the libraries from the source, use
+  [`scripts/build.ps1`](../scripts/build.ps1), and then [`scripts/build-mingw.ps1`](../scripts/build-mingw.ps1).
 - To use extra cores: `VELCORE.VXD` installed, and a processor with more than one core or thread. Without them the
   same calls run your work on the normal processor, so you need only one version of your code.
 
@@ -41,13 +42,13 @@ Build the code that may run on another core **without stack checks** (`-s`): a s
 on a worker. The library itself needs only KERNEL32.
 
 ```
-wcl386 -bt=nt -l=nt_win -s -i=path\to\include yourprogram.c velcore.lib
+wcl386 -bt=nt -l=nt_win -s -i=path\to\include yourprogram.c path\to\lib\velcore.lib
 ```
 
 With MinGW:
 
 ```
-gcc -O2 -march=i586 -fno-tree-loop-distribute-patterns -static-libgcc -mwindows -Ipath/to/include yourprogram.c libvelcore.a
+gcc -O2 -march=i586 -fno-tree-loop-distribute-patterns -static-libgcc -mwindows -Ipath/to/include yourprogram.c path/to/lib/libvelcore.a
 ```
 
 **`-fno-tree-loop-distribute-patterns` matters.** Without it GCC can turn a plain loop that clears or copies memory into a
@@ -263,9 +264,9 @@ client per process, write-combined memory and `vcMemoryTypesChanged`.
 
 ## Shipping
 
-- Link `velcore.lib` into your program. Nothing else is needed for it to run without VelocityCore.
+- Link `velcore.lib` or `libvelcore.a` into your program. Nothing else is needed for it to run without VelocityCore.
 - Include the text of [`LICENSE`](../LICENSE) with your program or its documentation.
-- To install the driver from your own setup, put `VCSETUP.EXE` and `VELCORE.VXD` together and run
+- To install the driver from your own setup, put `VCSETUP.EXE` and `VELCORE.VXD` (in `driver` in the zip) together and run
   `VCSETUP /driver`. It installs or updates the driver only, never replaces a newer one, and shows no window.
   Exit code 0: done; 3: done, Windows must restart; 1: failed. It writes `VCSETUP.LOG`. A driver Windows
   has loaded is never swapped while it runs: the new file loads at the next start, and the exit code is 3.

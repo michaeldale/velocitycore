@@ -49,6 +49,9 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
   a good one is installed. Run it after changing `tools/update`, `tools/setup`, or the signature, zip or protocol code
   in `src/common`. Its builds trust a public test key and must never be given to anybody.
 - `./scripts/run-report.ps1` tests "Send report" the same way. Run it after changing `tools/update` or the panel's report.
+- `package-sdk.ps1` makes the zip for programmers, and `./scripts/test-sdk.ps1` builds the samples from it alone with both
+  compilers and runs them in QEMU. Run both after changing `samples`, the public headers, the guide or the libraries, and
+  for a release.
 - `package.ps1` makes the zip for testers, from a committed tree. `sign-release.ps1` signs it, with a key only Michael
   has.
 - `run-soak.ps1` compares results for a long time while Windows pages. Not required for now
