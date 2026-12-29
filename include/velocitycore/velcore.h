@@ -2,7 +2,8 @@
 #define VELOCITYCORE_VELCORE_H
 
 /*
- * VelocityCore for 32-bit programs and DLLs on Windows 9x. Link velcore.lib.
+ * VelocityCore for 32-bit programs and DLLs on Windows 9x. Link velcore.lib, or with
+ * MinGW libvelcore.a.
  *
  * Work runs on processor cores Windows does not use. With no driver or no
  * spare core the same calls run it on the normal processor, so a program needs
@@ -15,7 +16,8 @@
  *     (not with vcOpenEx and VC_OPEN_NO_MODULE)
  * It must not call Windows, the C runtime's input, output or memory functions,
  * or a DLL. Doing so ends the job with VC_FAULT. Compile it without stack
- * checks (Open Watcom: -s), because those use FS, which is empty on a worker.
+ * checks (Open Watcom: -s), because those use FS, which is empty on a worker. With GCC
+ * use -fno-tree-loop-distribute-patterns, or it may call MSVCRT.DLL for a plain loop.
  * It starts with the caller's x87 precision and rounding, but with x87 errors
  * masked: a division by zero gives infinity. It must not unmask them. On some
  * processors Windows would blame, and end, the program on the normal processor.

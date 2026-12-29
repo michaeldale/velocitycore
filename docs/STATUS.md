@@ -4,6 +4,8 @@ Status: open, last updated 2026-12-29
 
 ## Verified
 
+- **The library for MinGW** (0.1.3, not yet released): `VCTEST` built with GCC 16.2 passed in QEMU in seven processor
+  layouts, on the i5-4570 and on the HP t630 (5,976 checks each). Not run on the netbook. [Record](decisions/2026-12-29-mingw-library.md)
 - **The driver of the 0.1.2 release** (build 84206e2d) passed `-Cores` and `-Jobs` in QEMU on 2026-12-29 in seven processor
   layouts, confirmed as the loaded driver before each run. `4cores-acpi` was not run. On real machines the same code ran in
   a build made just before it.
@@ -103,7 +105,6 @@ From reading their source and documents on 2026-12-17:
 | Does `vcWaitFor` help Velocity9x's own build, which a spin slowed by 28%? | Velocity9x trial |
 | Does the Velocity9x trial pass with the [deadlock](issues/2026-12-17-first-use-deadlock.md) fixed? | Velocity9x trial |
 | Does it all hold with KernelEx installed? | Next: 0.1.2 is public without it, and says so |
-| A MinGW version of the library | Before release |
 | Can a driver hear of a finished job sooner than 20 ms? | When a driver needs it |
 | Do MWAIT and the BIOS parking loop work on other machines? Yes on the i5-4570 and the t630. | Hardware gate |
 | Does 98 SE keep SSE state on core 0 across thread switches? | Hardware gate |

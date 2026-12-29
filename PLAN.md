@@ -10,7 +10,7 @@ tracks progress only.
 |---|---|---|---|
 | 0 | Start extra cores with existing code; install an empty driver as a device | VMs | Done 2026-12-17: [cores](docs/decisions/2026-12-17-phase0-cores-in-vms.md), [install](docs/decisions/2026-12-17-phase0-install.md) |
 | 1 | Start, sleep and stop cores | VMs | Done 2026-12-17: [record](docs/decisions/2026-12-17-phase1-start-sleep-stop.md). |
-| 2 | Jobs, core threads, memory, faults, library, self-test | VMs | Done 2026-12-17: [record](docs/decisions/2026-12-17-phase2-jobs.md). Not run with KernelEx. No MinGW library yet. |
+| 2 | Jobs, core threads, memory, faults, library, self-test | VMs | Done 2026-12-17: [record](docs/decisions/2026-12-17-phase2-jobs.md). Not run with KernelEx. MinGW library 2026-12-29: [record](docs/decisions/2026-12-29-mingw-library.md). |
 | Gate | Repeat 1 and 2 on real machines and measure the cost of handing over work | Real machines, each needs Michael's OK | i5-4570 passed 2026-12-17: [record](docs/decisions/2026-12-17-first-real-machine-i5-4570.md). Netbook passed 2026-12-17: [record](docs/decisions/2026-12-17-atom-netbook-hyperthread.md). HP t630, AMD, passed 2026-12-29: [record](docs/decisions/2026-12-29-hp-t630-first-amd.md). Still to do: sleep, AVX, the Pentium III. |
 | 3 | Installer, control panel, tester report | 98 SE | Built and passed in VMs 2026-12-17: [record](docs/decisions/2026-12-17-phase3-setup-and-panel.md). [Package](docs/decisions/2026-12-17-tester-package.md) ready. Not tried by a tester. Update check in use since 0.1.2, 2026-12-29: [record](docs/decisions/2026-12-29-update-check.md). Report button: later. |
 | 4 | Velocity9x software Direct3D as the first client. Stop here if there is no clear gain. | Real machines | Parked until after the next Velocity9x release |
@@ -19,10 +19,12 @@ tracks progress only.
 
 ## Making it useful to other people
 
-[docs/plans/adoption.md](docs/plans/adoption.md), most useful first: a MinGW library, freezing interface version 1
+[docs/plans/adoption.md](docs/plans/adoption.md), most useful first: a MinGW library ([done](docs/decisions/2026-12-29-mingw-library.md)
+2026-12-29, but for the netbook), freezing interface version 1
 ([done](docs/decisions/2026-12-29-interface-version-1-frozen.md) 2026-12-29),
 small samples, one well-known program made faster, a results table from testers, more hardware, other Windows
-versions, a public release, a demonstration, and the rest of the speed review. Only the freeze and the public release are started.
+versions, a public release, a demonstration, and the rest of the speed review. The samples and the first part of the
+speed review are done too, and the public release is started.
 
 ## Still to decide
 

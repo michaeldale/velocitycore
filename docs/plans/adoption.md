@@ -1,6 +1,6 @@
 # Making VelocityCore useful to other people
 
-Status: in progress. Recommended 18 Dec 2026, added at Michael's request; items 2, 3 and 10 are done and item 8 is started.
+Status: in progress. Recommended 18 Dec 2026, added at Michael's request; items 2, 3 and 10 are done, item 1 but for the netbook, and item 8 is started.
 
 The driver works on two real machines and has a guide and an MIT licence. What stands between it and other
 projects using it is below, most useful first. Each item says what done looks like. Items that touch other people
@@ -10,6 +10,9 @@ asks.
 Progress is tracked in the [roadmap](../../PLAN.md). The design is in [multi-core-driver.md](multi-core-driver.md).
 
 ## 1. A MinGW version of the library
+
+**Built 29 Dec 2026** ([record](../decisions/2026-12-29-mingw-library.md)). `VCTEST` built with GCC passed in QEMU, on the i5-4570 and on
+the HP t630, and `test_interface.c` builds with both. Still open: the netbook, which did not answer that day. The plan as it was:
 
 Most maintained Windows 9x projects (mesa9x, DOSBox-X builds, RetroZilla, MPlayer builds) use MinGW, not Open
 Watcom, so `velcore.lib` is out of their reach.

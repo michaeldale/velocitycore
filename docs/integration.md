@@ -30,9 +30,10 @@ on an Atom N280 with its hyperthread switched on.
 
 ## What you need
 
-- **Open Watcom** to build. A MinGW version of the library does not exist yet.
-- From this repository: the `include/velocitycore` headers and `velcore.lib` (built by
-  [`scripts/build.ps1`](../scripts/build.ps1); the release zip does not have it).
+- **Open Watcom or MinGW** to build. For MinGW, a 32-bit GCC (i686) that uses `MSVCRT.DLL`: Windows 98 has no UCRT.
+- From this repository: the `include/velocitycore` headers and the library, which the release zip does
+  not have: `velcore.lib` for Open Watcom, built by [`scripts/build.ps1`](../scripts/build.ps1), or `libvelcore.a` for
+  MinGW, built after it by [`scripts/build-mingw.ps1`](../scripts/build-mingw.ps1).
 - To use extra cores: `VELCORE.VXD` installed, and a processor with more than one core or thread. Without them the
   same calls run your work on the normal processor, so you need only one version of your code.
 
@@ -42,6 +43,18 @@ on a worker. The library itself needs only KERNEL32.
 ```
 wcl386 -bt=nt -l=nt_win -s -i=path\to\include yourprogram.c velcore.lib
 ```
+
+With MinGW:
+
+```
+gcc -O2 -march=i586 -fno-tree-loop-distribute-patterns -static-libgcc -mwindows -Ipath/to/include yourprogram.c libvelcore.a
+```
+
+**`-fno-tree-loop-distribute-patterns` matters.** Without it GCC can turn a plain loop that clears or copies memory into a
+call to `memset` or `memcpy`. MinGW has those in `MSVCRT.DLL`, which code on another core must not call, so the job ends
+with `VC_FAULT`. For the same reason do not call `memset`, `memcpy` or functions such as `sin` there yourself, and do not
+copy large structures with `=`. GCC may also move an ordinary write past a `volatile` one: when another core waits for
+a word, write it with `vcAdd` or `vcUnlock`, or make the data it stands for `volatile` too.
 
 The samples to start from, each small enough to read in one go. They give the same result with and without the
 driver:

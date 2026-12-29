@@ -19,6 +19,7 @@
  * Exit code: 0 passed, 1 failed, 2 no driver or no workers.
  *
  * Compiled without stack checks (-s): those read FS, which a worker has not got.
+ * scripts\build-mingw.ps1 builds it with GCC and libvelcore.a.
  */
 #include <windows.h>
 #include <ddraw.h>
@@ -28,6 +29,7 @@
 
 #include "velocitycore/panel.h"
 #include "velocitycore/vctestd.h"
+#include "vctasm.h"
 
 static VC_CLIENT *vc;
 static VC_INFO info;
@@ -140,25 +142,6 @@ static void test_basic(void)
 
 /* ---- registers ---- */
 
-struct registers {
-    vc_u32 flags, cs, fs, gs, esp, x87, mxcsr, tag;
-    vc_u32 xmm[4];
-};
-extern void read_registers(struct registers *r);
-#pragma aux read_registers = ".686" ".xmm" \
-    "pushfd" "pop [esi]" "xor eax, eax" "mov ax, cs" "mov [esi+4], eax" \
-    "mov ax, fs" "mov [esi+8], eax" "mov ax, gs" "mov [esi+12], eax" \
-    "fnstcw word ptr [esi+20]" \
-    parm [esi] modify [eax];
-extern void read_sse(vc_u32 *mxcsr, vc_u32 *xmm);
-#pragma aux read_sse = ".686" ".xmm" "stmxcsr [esi]" "movups [edi], xmm3" \
-    parm [esi] [edi];
-extern void dirty_sse(const vc_u32 *from);
-#pragma aux dirty_sse = ".686" ".xmm" "movups xmm3, [esi]" "movups xmm7, [esi]" \
-    parm [esi];
-extern void set_x87(vc_u32 *control);
-#pragma aux set_x87 = "fldcw word ptr [esi]" parm [esi];
-
 static struct registers seen;
 static vc_u32 dirt[4] = { 1, 2, 3, 4 };
 
@@ -227,18 +210,6 @@ static void __cdecl bad_user32(void *arg) { *(int *)arg = GetSystemMetrics(0); }
 static void __cdecl bad_gdi32(void *arg) { *(HGDIOBJ *)arg = GetStockObject(0); }
 static void __cdecl bad_sleep(void *arg) { Sleep((DWORD)arg); }
 static void __cdecl bad_loop(void *arg) { while (*(volatile int *)arg == 0) { } }
-extern void do_cli(void);
-#pragma aux do_cli = "cli";
-extern void do_port(void);
-#pragma aux do_port = "in al, 60h" modify [eax];
-extern void do_int21(void);
-#pragma aux do_int21 = "mov ah, 30h" "int 21h" modify [eax ebx ecx edx];
-extern void do_int3(void);
-#pragma aux do_int3 = 0xCC;
-extern void do_ud2(void);
-#pragma aux do_ud2 = 0x0F 0x0B;
-extern void do_x87_fault(vc_u32 *control);
-#pragma aux do_x87_fault = "fldcw word ptr [esi]" "fldz" "fld1" "fdivrp st(1), st" "fwait" parm [esi];
 static void __cdecl bad_cli(void *arg) { arg = arg; do_cli(); }
 static void __cdecl bad_port(void *arg) { arg = arg; do_port(); }
 static void __cdecl bad_int21(void *arg) { arg = arg; do_int21(); }
@@ -255,9 +226,6 @@ static int recurse(volatile int *n)
 }
 static void __cdecl bad_stack(void *arg) { recurse((volatile int *)arg); }
 
-extern void spoil_segments(void);
-#pragma aux spoil_segments = "xor eax, eax" "mov es, ax" "mov ax, ds" "mov fs, ax" \
-    "mov gs, ax" modify [eax];
 static void __cdecl bad_segments(void *arg)
 {
     spoil_segments();
@@ -414,7 +382,7 @@ struct ring {
     volatile vc_u32 ended;
     volatile vc_u32 lock;
     volatile vc_u32 guarded;
-    vc_u32 item[RING];
+    volatile vc_u32 item[RING]; /* or GCC may write it after `head` */
 };
 
 static void __cdecl consumer(VC_THREAD *self, void *arg)
@@ -934,8 +902,6 @@ static void test_video(void)
 
 /* ---- loops ---- */
 
-extern vc_u32 fs_now(void);
-#pragma aux fs_now = "xor eax, eax" "mov ax, fs" value [eax];
 static void __cdecl square_badly(void *arg, vc_u32 index)
 {
     if (fs_now() == 0) { /* on a worker only */
@@ -1101,8 +1067,6 @@ static void test_vxd(void)
 /* ---- the interface, as older and newer programs would use it ---- */
 
 static void __cdecl unknown_call(void *arg);
-extern vc_u32 call_worker(vc_u32 number);
-#pragma aux call_worker = "int 3Eh" parm [eax] value [eax];
 static void __cdecl unknown_call(void *arg)
 {
     *(vc_u32 *)arg = call_worker(77);
@@ -1649,8 +1613,9 @@ int main(int argc, char **argv)
     if (is_victim) {
         return victim();
     }
-    printf("driver %lX, %lu workers (%s), core 0 features %lX\n", info.driver_version,
-           info.workers, vcReason(info.reason), info.core0_features);
+    printf("driver %lX, %lu workers (%s), core 0 features %lX. Built with %s\n",
+           info.driver_version, info.workers, vcReason(info.reason), info.core0_features,
+           BUILT_WITH);
     if (!info.driver_version) {
         printf("opening the driver gave error %lu\n", open_error);
     }

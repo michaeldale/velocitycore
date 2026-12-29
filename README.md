@@ -37,6 +37,7 @@ contents you can lose, or make a backup first.
   updates. Do not use 0.1.0 or 0.1.1: on some computers they can lock up Windows
   ([why](docs/issues/2026-12-29-core-0-taken-for-a-worker-on-amd.md)). The library for
   programs is not in it: build that from the source, with Open Watcom and the Windows 98 DDK,
+  or for MinGW as the [guide](docs/integration.md) says,
   using `./scripts/build.ps1`.
 - **Reports are welcome**, good or bad, as [issues](https://github.com/michaeldale/velocitycore/issues).
 

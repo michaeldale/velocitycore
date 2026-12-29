@@ -6,7 +6,8 @@
 param(
     [string]$Cpu = "core2duo",
     [string]$Smp = "4,sockets=1,cores=4,threads=1",
-    [ValidateRange(1, 7)][int]$Instance = 1
+    [ValidateRange(1, 7)][int]$Instance = 1,
+    [switch]$MinGW # BLUR and MIXER as build-mingw.ps1 made them
 )
 
 $ErrorActionPreference = "Stop"
@@ -59,7 +60,8 @@ try {
         Send-File (Join-Path $package $name) "C:\VCTEST\$name"
     }
     foreach ($name in "BLUR.EXE", "MIXER.EXE", "DRVJOB.EXE", "DRVJOB.VXD") {
-        Send-File (Join-Path $samples $name) "C:\SAMPLES\$name"
+        $from = if ($MinGW -and $name -match "^(BLUR|MIXER)") { Join-Path $repoRoot "build\mingw" } else { $samples }
+        Send-File (Join-Path $from $name) "C:\SAMPLES\$name"
     }
     $result = Invoke-Guest 'C:\VCTEST' "VCSETUP.EXE" "/driver"
     if (0, 3 -notcontains $result.ExitCode) { throw "VCSETUP /driver failed: $($result.ExitCode)" }

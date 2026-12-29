@@ -1,5 +1,6 @@
 /*
- * velcore.lib: the programming interface in velcore.h. Needs only KERNEL32.
+ * velcore.lib, and libvelcore.a for MinGW: the programming interface in velcore.h.
+ * Needs only KERNEL32.
  *
  * Functions from `job_code` on to the end of the file also run on workers, so
  * they call nothing of Windows there.
@@ -9,6 +10,7 @@
 
 #include "velocitycore/driver.h"
 #include "velocitycore/phase1.h"
+#include "cpu.h"
 
 #define NO_SLOT 0xFFFFFFFFul
 #define SPIN_WAIT 2000ul  /* looks at a result this often before giving way */
@@ -80,24 +82,6 @@ static void __cdecl job_code(void *arg);
 static void __cdecl thread_code(void *arg);
 static void plan_runs(struct parallel *p, vc_u32 count, vc_u32 drawers);
 static void take_runs(struct parallel *p, VC_PARALLEL_FUNCTION fn);
-
-extern vc_u32 add_locked(volatile vc_u32 *at, vc_u32 value);
-#pragma aux add_locked = ".486" "lock xadd [ecx], eax" parm [ecx] [eax] value [eax];
-extern vc_u32 exchange_locked(volatile vc_u32 *at, vc_u32 value);
-#pragma aux exchange_locked = "xchg [ecx], eax" parm [ecx] [eax] value [eax];
-extern vc_u32 claim_locked(volatile vc_u32 *at, vc_u32 expected, vc_u32 value);
-#pragma aux claim_locked = ".486" "lock cmpxchg [ecx], edx" parm [ecx] [eax] [edx] \
-    value [eax];
-extern void relax(void);
-#pragma aux relax = 0xF3 0x90;
-extern vc_u32 x87_control(void);
-#pragma aux x87_control = "push 0" "fnstcw word ptr [esp]" "pop eax" value [eax];
-extern vc_u32 sse_control(void);
-#pragma aux sse_control = ".686" ".xmm" "push 0" "stmxcsr [esp]" "pop eax" value [eax];
-extern vc_u32 read_tsc(void);
-#pragma aux read_tsc = 0x0F 0x31 value [eax] modify [edx];
-extern vc_u32 worker_wait(vc_u32 seen);
-#pragma aux worker_wait = "mov eax, 1" "int 3Eh" parm [ecx] value [eax];
 
 static void clear(void *to, vc_u32 bytes)
 {
@@ -188,10 +172,6 @@ static int is_windows(void *base)
     }
     return has_word(path, "\\kernelex\\");
 }
-
-/* A read the compiler must not leave out. */
-extern void touch(vc_u32 at);
-#pragma aux touch = "mov al, [ecx]" parm [ecx] modify [eax];
 
 /* Has Windows fetch the pages that are not in memory. The driver must not: see
  * lock_present in jobs.c. */
@@ -361,7 +341,8 @@ int __cdecl vcFree(VC_CLIENT *client, void *memory)
  * to `vcRelax`, the last. Not only job_code onwards: Open Watcom ends a function
  * in another one's epilogue when they match (job_code and vcLock return through
  * code before job_code; seen with wdis, 18 Dec 2026). If the order is not as
- * expected, the whole module is registered instead.
+ * expected, the whole module is registered instead. GCC keeps the order with
+ * -fno-toplevel-reorder; scripts\build-mingw.ps1 checks that it did.
  */
 static int register_library(VC_CLIENT *client)
 {
@@ -686,10 +667,12 @@ static int collect(VC_CLIENT *client, VC_JOB *job)
     if (slot->state != VC_SLOT_FINISHED) {
         return 0;
     }
+    barrier();
     job->worker = slot->worker;
     job->cycles = slot->cycles;
     job->fault = slot->fault;
     job->result = slot->result;
+    barrier();
     slot->state = VC_SLOT_FREE;
     return 1;
 }

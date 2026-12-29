@@ -8,6 +8,8 @@ param(
     [switch]$Jobs,
     # With -Jobs: the test programs of 0.1.0, to check that interface version 1 still holds.
     [switch]$Released,
+    # With -Jobs: the VCTEST built with GCC by build-mingw.ps1.
+    [switch]$MinGW,
     [int]$Cycles = 1000,
     # 1 to 7: on another guest, so that runs with different -Only can go side by side.
     # Give each no more than its share of the processor, or timed tests may fail.
@@ -15,7 +17,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-if ($Released -and -not $Jobs) { throw "-Released goes with -Jobs" }
+if (($Released -or $MinGW) -and -not $Jobs) { throw "-Released and -MinGW go with -Jobs" }
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $control = $env:V9X_AGENT_CTL
 if (-not $control) { $control = "C:\everything\v9x-remote-agent\scripts\v9xctl.ps1" }
@@ -52,7 +54,7 @@ foreach ($layout in $layouts) {
         $folder = Join-Path $repoRoot "build\results\qemu-$($layout.Name)"
         if ($Jobs) {
             # A wrong driver throws: every layout has the same disk, so stop there.
-            try { & (Join-Path $PSScriptRoot "run-jobs.ps1") -Port $port -Released:$Released } finally { & $guest stop -Instance $Instance | Out-Null }
+            try { & (Join-Path $PSScriptRoot "run-jobs.ps1") -Port $port -Released:$Released -MinGW:$MinGW } finally { & $guest stop -Instance $Instance | Out-Null }
             Start-Sleep -Seconds 3
             continue
         }

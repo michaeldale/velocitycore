@@ -5,6 +5,7 @@
 # -Released runs the VCTEST.EXE and VCTESTD.VXD of 0.1.0 with the new driver.
 # Interface version 1 is frozen as they were built for it, so they must pass with
 # every later one (docs/decisions/2026-12-29-interface-version-1-frozen.md).
+# -MinGW runs the VCTEST that build-mingw.ps1 made, with the driver it was made beside.
 [CmdletBinding()]
 param(
     [string]$Guest = "127.0.0.1",
@@ -13,11 +14,12 @@ param(
     [string]$Package,
     [int]$TimeoutSeconds = 900,
     [switch]$NoCopy,
-    [switch]$Released
+    [switch]$Released,
+    [switch]$MinGW
 )
 
 $ErrorActionPreference = "Stop"
-if (-not $Package) { $Package = Join-Path (Split-Path -Parent $PSScriptRoot) "build\package" }
+if (-not $Package) { $Package = Join-Path (Split-Path -Parent $PSScriptRoot) $(if ($MinGW) { "build\mingw" } else { "build\package" }) }
 if ($Released) {
     # The file on the GitHub release page, which nobody can rebuild byte for byte.
     $repoRoot = Split-Path -Parent $PSScriptRoot

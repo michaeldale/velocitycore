@@ -36,6 +36,8 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
   that is already up.
 - `./scripts/run-qemu-matrix.ps1 -Jobs -Released` runs the published test programs of 0.1.0
   with the new driver. Run it after changing the driver.
+- `./scripts/build-mingw.ps1` builds the library for MinGW, with GCC in `C:\mingw32`, and its host tests. Run it, and
+  `./scripts/run-qemu-matrix.ps1 -Jobs -MinGW`, after changing `src/lib`, `velcore.h` or `VCTEST`.
 - `./scripts/run-w9xsmp.ps1` tests in QEMU that the driver leaves the cores alone while a
   made-up w9xSMP block is in DOS memory. Run it after changing how cores are started.
 - `./scripts/run-samples.ps1` runs the small samples in QEMU with and without the driver and

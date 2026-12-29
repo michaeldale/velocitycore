@@ -12,7 +12,9 @@ it was not tested.
 
 ## 0.1.3 - not yet released
 
-Nothing yet.
+- **The library for MinGW**, `libvelcore.a`, from the same source and with the same calls. Build it with
+  `scripts/build-mingw.ps1`. The full test built with GCC passed in QEMU, on the i5-4570 and on the HP t630. The Open
+  Watcom library has not changed. [Record](docs/decisions/2026-12-29-mingw-library.md)
 
 ## 0.1.2 - 2026-12-29
 
