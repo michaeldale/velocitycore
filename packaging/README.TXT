@@ -23,9 +23,10 @@ INSTALL
   2. Run VCSETUP.EXE and answer Yes.
   3. Open VelocityCore from the Start menu, under Programs.
 
-  To update, run the new VCSETUP.EXE. If VelocityCore is running, the new
-  driver is put in place and starts after Windows restarts. "VCSETUP /list"
-  writes VCSETUP.LOG, which names the driver running and the one on disk.
+  To update, press "Check for updates" in the panel, or run the new
+  VCSETUP.EXE. If VelocityCore is running, the new driver is put in place and
+  starts after Windows restarts. "VCSETUP /list" writes VCSETUP.LOG, which names
+  the driver running and the one on disk.
 
   The panel shows how many extra cores were found. They sleep until a program
   needs them. With one core there is nothing to start. That is not an error.
@@ -49,6 +50,12 @@ TEST
 LICENCE
 
   MIT. See LICENSE.TXT.
+
+UPDATES
+
+  "Check for updates" in the panel asks michaeldale.com.au for a newer version
+  when you press it, and never by itself. It sends the version you have and
+  nothing else. A new version is installed only if its signature is right.
 
 REMOVE
 

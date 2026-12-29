@@ -21,5 +21,6 @@ it as `LICENSE.TXT`.
   programs can use it too: MIT code can be combined with GPL code.
 - **No GPL code may come in.** Glidulator, Linux, APEMU's GPL parts and KernelEx stay for reading only, as before.
   The rule against copying from smp.vxd (MIT) also stays, because Michael set it; it is no longer forced by the
-  licence.
+  licence. *Added 29 Dec 2026:* code that Michael alone wrote for Velocity9x (GPL 3) can come in when he releases it
+  here under MIT, as he did for the [update code](2026-12-29-update-check.md).
 - The integration guide no longer asks people to check before shipping.

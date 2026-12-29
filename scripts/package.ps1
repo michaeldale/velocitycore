@@ -1,5 +1,5 @@
-# Builds everything and makes the zip for testers, VelocityCore-<version>-test.zip
-# in the repository root. It refuses a tree with uncommitted changes, because a
+# Builds everything and makes the zip for testers, VelocityCore-<version>-win32.zip
+# in the repository root. The update server needs that form of name. sign-release.ps1 signs it. It refuses a tree with uncommitted changes, because a
 # report must lead back to the source; -AllowDirty is for trying the script.
 [CmdletBinding()]
 param([switch]$AllowDirty)
@@ -20,7 +20,7 @@ if (& git -C $repoRoot status --porcelain) { $build += "-dirty" }
 $folder = Join-Path $repoRoot "build\tester\VelocityCore"
 if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $folder | Out-Null
-foreach ($name in "VCSETUP.EXE", "VELCORE.VXD", "VELCORE.INF", "VCPANEL.EXE", "VCDEMO.EXE",
+foreach ($name in "VCSETUP.EXE", "VELCORE.VXD", "VELCORE.INF", "VCPANEL.EXE", "VCUPDATE.EXE", "VCDEMO.EXE",
     "VCTEST.EXE", "VCTESTD.VXD", "VCSURVEY.EXE", "VCSURVEY.VXD", "VCPERIOD.EXE") {
     Copy-Item -LiteralPath (Join-Path $built $name) -Destination $folder
 }
@@ -30,7 +30,7 @@ $text = $text.Replace("@VERSION@", $version).Replace("@BUILD@", $build) -replace
 $licence = (Get-Content -Raw -LiteralPath (Join-Path $repoRoot "LICENSE")) -replace "\r?\n", "`r`n"
 [IO.File]::WriteAllText((Join-Path $folder "LICENSE.TXT"), $licence, [Text.Encoding]::ASCII)
 
-$zip = Join-Path $repoRoot "VelocityCore-$version-test.zip"
+$zip = Join-Path $repoRoot "VelocityCore-$version-win32.zip"
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip }
 Compress-Archive -LiteralPath $folder -DestinationPath $zip
 "$zip, build $build"

@@ -15,7 +15,8 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
 - **Ground-up code.** Do not copy code from Glidulator (GPL), smp.vxd (MIT), Linux
   (GPL), APEMU or KernelEx (GPL). Reading them for how the hardware and Windows behave is fine; cite the file and
   commit. This project is MIT (`LICENSE`), so GPL code can never come in, not even lines
-  quoted in a script that builds or patches it.
+  quoted in a script that builds or patches it. The one exception is code that Michael alone wrote and has released
+  here under MIT: Velocity9x's update code (`docs/decisions/2026-12-29-update-check.md`). Ask him before taking more.
 - **Do not contact** the authors of those projects, or post about this one, unless
   Michael asks.
 
@@ -42,7 +43,11 @@ Read `docs/plans/multi-core-driver.md` before changing the design.
 - `check-driver.ps1` is called by the run scripts and stops them when the guest has another
   driver loaded than the build to test. Install the build with `VCSETUP /driver` and restart
   the guest, or remove the driver.
-- `package.ps1` makes the zip for testers, from a committed tree.
+- `./scripts/run-update.ps1` tests `VCUPDATE` in QEMU against a made-up server on this PC: bad releases are refused and
+  a good one is installed. Run it after changing `tools/update`, `tools/setup`, or the signature, zip or protocol code
+  in `src/common`. Its builds trust a public test key and must never be given to anybody.
+- `package.ps1` makes the zip for testers, from a committed tree. `sign-release.ps1` signs it, with a key only Michael
+  has.
 - `run-soak.ps1` compares results for a long time while Windows pages. Not required for now
   (Michael, 17 Dec 2026). Run it only when asked. Add each
   new gate here as it is created.

@@ -2,11 +2,12 @@
  * VCSETUP.EXE: installs, updates or removes VelocityCore without the wizard.
  *   VCSETUP            asks what to do
  *   VCSETUP /install   installs, or updates an older version. Leaves a newer one
- *   VCSETUP /driver    the same, the driver only, for other products' setups
+ *   VCSETUP /update    the same as /install, and says how it went. VCUPDATE starts it
+ *   VCSETUP /driver    the same as /install, the driver only, for other products' setups
  *   VCSETUP /remove
  *   VCSETUP /list      shows the installed VelocityCore devices, the build Windows has
  *                      loaded and the size, CRC32, SHA-256 and build of the file on disk
- * With an option it shows no window. Writes VCSETUP.LOG beside the program, or
+ * With the others it shows no window. Writes VCSETUP.LOG beside the program, or
  * in the temporary folder if it cannot.
  * Exit code: 0 done, 1 failed, 3 done but Windows must restart (for /list: the
  * loaded driver is not the build on disk).
@@ -812,7 +813,7 @@ static BOOL install_driver(const char *folder)
 
 static const char *const tools[] = {
     "VCPANEL.EXE", "VCTEST.EXE", "VCTESTD.VXD", "VCSURVEY.EXE", "VCSURVEY.VXD", "VCDEMO.EXE",
-    "VCSETUP.EXE"
+    "VCUPDATE.EXE", "VCSETUP.EXE"
 };
 #define TOOLS ((int)(sizeof tools / sizeof tools[0]))
 #define UNINSTALL_KEY "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\VelocityCore"
@@ -897,6 +898,25 @@ static BOOL close_panel(void)
     return TRUE;
 }
 
+/* VCUPDATE ends itself as soon as it has started this program. */
+static void wait_for_updater(void)
+{
+    int i;
+
+    for (i = 0; i < 100; i++) {
+        HANDLE running = OpenMutex(SYNCHRONIZE, FALSE, VC_UPDATE_MUTEX);
+
+        if (!running) {
+            break;
+        }
+        CloseHandle(running);
+        Sleep(100);
+    }
+    if (i) {
+        Sleep(300);
+    }
+}
+
 static BOOL install_tools(const char *folder)
 {
     char to[MAX_PATH + 24];
@@ -924,6 +944,7 @@ static BOOL install_tools(const char *folder)
         return TRUE; /* run from where it is installed */
     }
     was_open = close_panel();
+    wait_for_updater();
     CreateDirectory(to, NULL);
     for (i = 0; i < TOOLS; i++) {
         sprintf(from, "%s\\%s", folder, tools[i]);
@@ -976,9 +997,9 @@ static void remove_tools(void)
     }
     {
         static const char *const written[] = { "VCTEST.TXT", "VCSURVEY.TXT", "VCREPORT.TXT",
-                                               "VCDEMO.TXT" };
+                                               "VCDEMO.TXT", "VCUPDATE.LOG" };
 
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < 5; i++) {
             sprintf(file, "%s\\%s", at, written[i]);
             DeleteFile(file);
         }
@@ -1135,6 +1156,9 @@ int main(int argc, char **argv)
                 return 0;
             }
             action = "/remove";
+        } else if (stricmp(action, "/update") == 0) {
+            person = TRUE;
+            action = "/install";
         }
         if (stricmp(action, "/install") == 0) {
             worked = install_driver(folder) && install_tools(folder);
@@ -1154,7 +1178,7 @@ int main(int argc, char **argv)
             worked = devices >= 0;
             show_state(devices);
         } else {
-            say("Use /install, /driver, /remove or /list\n");
+            say("Use /install, /update, /driver, /remove or /list\n");
         }
     }
     say("Result: %s\n", worked ? "done" : "failed");

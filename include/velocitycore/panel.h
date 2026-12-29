@@ -19,6 +19,9 @@
 #define VC_THREADS_OFF 1ul
 #define VC_THREADS_ALL 2ul
 
+/* VCUPDATE.EXE has it while it runs, and VCSETUP waits until it is gone. */
+#define VC_UPDATE_MUTEX "VelocityCoreUpdating"
+
 struct vc_status {
     vc_u32 bytes;
     vc_u32 driver_version;

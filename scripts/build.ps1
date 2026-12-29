@@ -1,9 +1,12 @@
 # Builds everything: host tests (and runs them), the driver, and the tools.
 # -Version overrides the version stamped in the driver and INF, for upgrade tests.
+# -TestUpdates makes a VCUPDATE that trusts the public test key and can use another
+# server. For run-update.ps1 only: never give such a build to anybody.
 [CmdletBinding()]
 param(
     [string]$Version,
     [string]$Output,
+    [switch]$TestUpdates,
     [string]$DdkRoot = "C:\98DDK"
 )
 
@@ -40,6 +43,8 @@ $buildId = (& git -C $repoRoot rev-parse --short=8 HEAD)
 if (& git -C $repoRoot status --porcelain) {
     $buildId += "-dirty-" + (Get-Date).ToUniversalTime().ToString("yyyyMMdd-HHmmss")
 }
+
+if ($TestUpdates) { $buildId += "-testkey" }
 
 function Invoke-Tool([string]$Name, [string]$Path, [string[]]$Arguments) {
     Push-Location $work
@@ -170,6 +175,21 @@ Build-Program "test_share" "nt" $work @("tests\host\test_share.c") @("-s")
 & (Join-Path $work "test_share.EXE")
 if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
 
+# The update code reads a zip made as package.ps1 makes it, and compares the files.
+$zipFiles = Join-Path $work "zip\VelocityCore"
+New-Item -ItemType Directory -Force -Path $zipFiles | Out-Null
+Copy-Item -LiteralPath (Join-Path $repoRoot "LICENSE") -Destination (Join-Path $zipFiles "LICENSE.TXT")
+Copy-Item -LiteralPath (Join-Path $work "test_topology.EXE") -Destination (Join-Path $zipFiles "TEST.EXE")
+Compress-Archive -LiteralPath $zipFiles -DestinationPath (Join-Path $work "test.zip") -Force
+$updateSources = "update", "release", "ed25519", "sha512", "sha256", "zipread", "inflate", "crc32" |
+    ForEach-Object { "src\common\$_.c" }
+Build-Program "test_signed" "nt" $work (@("tests\host\test_signed.c") + $updateSources)
+# Not named after updates: Windows takes such a program for an installer and runs it
+# elsewhere with more rights, and the exit code here would be the last test's.
+$global:LASTEXITCODE = 1
+& (Join-Path $work "test_signed.EXE") (Join-Path $work "test.zip") $zipFiles
+if ($LASTEXITCODE -ne 0) { throw "Host tests failed" }
+
 Set-Content -LiteralPath (Join-Path $work "VCBUILD.INC") -Encoding Ascii -Value @(
     "VELCORE_VERSION equ $(($number.Major -shl 16) + ($number.Minor -shl 8) + $number.Build)"
 )
@@ -215,6 +235,13 @@ Build-Program "MIXER" "nt" $samples @("samples\mixer.c") @("-s", "-ox") $library
 Build-Program "DRVJOB" "nt" $samples @("samples\drvjob.c")
 Build-Vxd "DRVJOB" "samples\drvjob.asm" $samples
 Build-Program "VCPANEL" "nt_win" $Output @("tools\panel\vcpanel.c") -Resource "tools\panel\vcpanel.rc"
+# -bm: it downloads in a second thread.
+$updateOptions = @("-bm")
+if ($TestUpdates) { $updateOptions += "-dVC_TEST_UPDATES" }
+Build-Program "VCUPDATE" "nt_win" $Output (@("tools\update\vcupdate.c", "tools\update\vcnet.c") + $updateSources) `
+    $updateOptions -Resource "logo\icon.rc"
+# Runs on this PC only, so it stays out of the package.
+Build-Program "vcsign" "nt" $work @("tools\update\vcsign.c", "src\common\ed25519.c", "src\common\sha512.c")
 Build-Program "VCSTAT" "nt" $Output @("tools\diag\vcstat.c")
 Build-Program "VCPERIOD" "nt_win" $Output @("tools\diag\vcperiod.c") @("-s") "winmm.lib"
 Build-Program "VCCORES" "nt" $Output @("tools\diag\vccores.c")
